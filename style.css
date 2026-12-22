@@ -1,0 +1,52 @@
+:root{color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#e6ebe7}
+.app{--bg:#e6ebe7;--card:#fcfdfb;--ink:#17302b;--mut:#566963;--line:#cfd8d2;--in:#0b6e45;--insoft:#d8ecdf;--brk:#8a5200;--brksoft:#f8e6c8;--out:#a3271d;--outsoft:#f7dfdb;
+ position:relative;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.45 Roboto,"Noto Sans Hebrew",Heebo,Arial,sans-serif;display:flex;flex-direction:column}
+.app h1{font-size:20px;margin:0;font-weight:700}.app h2{font-size:17px;margin:24px 0 8px;font-weight:700}
+.app p{margin:0 0 12px}
+.app header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 6px;max-width:1080px;width:100%;margin:0 auto}
+.app main{flex:1;padding:8px 16px 96px;max-width:1080px;width:100%;margin:0 auto}
+.app main.nar{max-width:480px}
+.app .mut{color:var(--mut);font-size:14px}.app .num{font-variant-numeric:tabular-nums}
+.app button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-height:44px;padding:8px 14px;border-radius:10px}
+.app button:focus-visible,.app input:focus-visible,.app select:focus-visible{outline:3px solid #2b7de0;outline-offset:2px}
+.app button:disabled{opacity:.5}
+.app .btn{background:var(--ink);color:#fff;font-weight:600}.app .sec{background:var(--card);border:1px solid var(--line);font-weight:600}
+.app .dan{color:var(--out)}.app .full{width:100%}.app .link{text-decoration:underline;color:var(--mut)}
+.app .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.app label{display:block;font-weight:600;font-size:14px;margin:0 0 14px}
+.app input,.app select{display:block;width:100%;font:inherit;font-size:17px;color:inherit;background:#fff;border:1px solid #9fb0a7;border-radius:10px;padding:10px 12px;margin-top:4px;min-height:46px}
+/* כרטיס הניקוב */
+.app .punch{text-align:center;padding:22px 16px 18px}
+.app .clock{font-size:60px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-1px;direction:ltr}
+.app .big{width:184px;height:184px;border-radius:50%;font-size:30px;font-weight:700;color:#fff;margin:20px auto 14px;display:block;background:var(--in);box-shadow:0 0 0 8px var(--insoft)}
+.app .big.o{background:var(--out);box-shadow:0 0 0 8px var(--outsoft)}
+.app .big:active{transform:scale(.97)}
+.app .slots{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;margin-top:10px}
+.app .slot{height:26px;border:1px solid var(--line);border-radius:4px;font-size:11px;display:grid;place-items:center;color:var(--mut);font-variant-numeric:tabular-nums}
+.app .slot.w{background:var(--in);border-color:var(--in);color:#fff}.app .slot.v{background:var(--brksoft);color:var(--brk)}.app .slot.t{outline:2px solid var(--ink)}
+.app .rows{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.app .row{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line);width:100%;text-align:start;border-radius:0;min-height:56px}
+.app .row:first-child{border-top:0}.app .row>.g{flex:1;min-width:0}.app .row .t{direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+.app .tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:99px;background:#e4e9e5;white-space:nowrap}
+.app .tag.in{background:var(--insoft);color:var(--in)}.app .tag.brk{background:var(--brksoft);color:var(--brk)}.app .tag.bad{background:var(--outsoft);color:var(--out)}
+.app .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.app .grid .card{text-align:start;min-height:104px;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+.app .grid .card.in{border-inline-start:6px solid var(--in)}.app .grid .card.brk{border-inline-start:6px solid #d18a1f}
+.app .grid .nm{display:flex;justify-content:space-between;gap:8px;font-size:18px;font-weight:700}
+.app .count{font-size:40px;font-weight:700;line-height:1.1;margin:4px 0 14px}.app .count small{font-size:18px;font-weight:500;color:var(--mut)}
+.app .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 14px}.app .bar .sp{flex:1}
+.app nav{position:sticky;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:4px 8px}
+.app nav button{flex:1;color:var(--mut);font-weight:600;min-height:52px;padding:8px 4px}.app nav button.on{color:var(--ink);box-shadow:inset 0 3px 0 var(--ink);border-radius:0}
+.app .note{background:var(--brksoft);color:#5c3700;border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:15px}
+.app .chips{display:flex;gap:6px;margin:4px 0 16px}.app .chips button{flex:1;padding:0;border:1px solid #9fb0a7;background:#fff;font-weight:600}.app .chips button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.app .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.app .code{font:700 26px/1.3 "Roboto Mono",monospace;letter-spacing:2px;direction:ltr;text-align:center;background:var(--bg);border-radius:10px;padding:14px;margin:8px 0 14px;user-select:all}
+.app .ov{position:fixed;inset:0;background:rgba(15,32,28,.5);display:grid;place-items:end center;z-index:5}
+.app .dlg{background:var(--card);border-radius:18px 18px 0 0;padding:20px;width:100%;max-width:480px;max-height:92vh;overflow:auto}
+@media(min-width:640px){.app .ov{place-items:center}.app .dlg{border-radius:18px}}
+.app .dlg .act{display:flex;gap:8px;margin-top:8px}.app .dlg .act button{flex:1}
+.app .toast{position:fixed;bottom:84px;left:16px;right:16px;margin:auto;max-width:420px;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;text-align:center;z-index:9}
+.app .err{color:var(--out);font-weight:600;min-height:22px}
+.app .lnk{display:inline-block;padding:12px 14px;color:var(--ink);font-weight:600}
