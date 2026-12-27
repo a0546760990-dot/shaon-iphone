@@ -3,11 +3,15 @@
   const root = document.getElementById('app');
   const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
-  if (/Android/i.test(navigator.userAgent)) {
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  // בטלפון שחוסם התקנה אפשר לעבוד מהדפדפן: ?web=1. הבחירה נשמרת בטלפון
+  let inWeb = /[?&]web=1/.test(location.search); try { if (inWeb) localStorage.setItem('nochehut.inweb', '1'); else inWeb = !ios && localStorage.getItem('nochehut.inweb') === '1'; } catch (e) { }
+  if (!installed && !inWeb && !ios) {
     // באנדרואיד מתקינים את האפליקציה עצמה
     root.innerHTML = `<main class="nar"><div style="height:4vh"></div><img src="icon-180.png" alt="" width="84" height="84" style="border-radius:19px"><h1 style="font-size:28px;margin:12px 0">שעון נוכחות לאנדרואיד</h1>
-      <div class="card"><p>מורידים את הקובץ, פותחים אותו ומאשרים התקנה. אחר כך כותבים את מספר הטלפון שלכם.</p><a class="lnk" href="shaon-nochehut.apk" download style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הורדת האפליקציה</a></div></main>`;
-  } else if (!installed) {
+      <div class="card"><p>מורידים את הקובץ, פותחים אותו ומאשרים התקנה. אחר כך כותבים את מספר הטלפון שלכם.</p><a class="lnk" href="shaon-nochehut.apk" download style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הורדת האפליקציה</a></div>
+      <div class="card" style="margin-top:12px"><b>ההתקנה נחסמת?</b><p style="margin:6px 0 12px">אפשר לעבוד בלי להתקין. זו אותה אפליקציה, עם סמל על מסך הבית.</p><a class="lnk" href="?web=1" style="border:1px solid var(--ink);border-radius:10px;text-decoration:none">המשך בלי התקנה</a></div></main>`;
+  } else if (!installed && !inWeb) {
     // הקוד נשמר רק באפליקציה שבמסך הבית, ולכן קודם מתקינים
     root.innerHTML = `<main class="nar"><div style="height:4vh"></div><img src="icon-180.png" alt="" width="84" height="84" style="border-radius:19px"><h1 style="font-size:28px;margin:12px 0">התקנה באייפון</h1>
       <div class="card" style="margin-bottom:12px"><b>1. אפליקציה במסך הבית</b><p style="margin:6px 0 0">בספארי לוחצים על כפתור השיתוף (ריבוע עם חץ למעלה), בוחרים ״הוספה למסך הבית״ ומאשרים.</p><p style="margin:6px 0 0">יוצאים למסך הבית, פותחים מהסמל החדש וכותבים את מספר הטלפון, או את הסיסמה שקיבלתם.</p></div>
@@ -31,6 +35,13 @@
       }
     };
     window._app = App(root, window.Native, window.CONFIG);
+    if (!installed) {
+      const h = document.createElement('div'); document.body.insertBefore(h, root);
+      const show = (t, f) => { h.innerHTML = `<div class="app" style="min-height:0"><main class="nar" style="padding-bottom:0"><div class="card">${t}</div></main></div>`; if (f) h.querySelector('button').onclick = f; };
+      show('<b>להוספה למסך הבית</b><p class="mut" style="margin:6px 0 0">פותחים את התפריט של הדפדפן (שלוש נקודות) ובוחרים ״הוספה למסך הבית״.</p>');
+      addEventListener('beforeinstallprompt', e => { e.preventDefault(); show('<button type="button" class="btn full">הוספה למסך הבית</button>', () => { e.prompt(); }); });
+      addEventListener('appinstalled', () => { h.innerHTML = ''; });
+    }
     document.addEventListener('visibilitychange', () => { if (!document.hidden) window._app.resume(); });
     addEventListener('online', () => window._app.resume());
   }

@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 4; // זהה למספר ב־version.txt
+  const VER = 5; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:00', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -235,7 +235,7 @@ window.App = function (root, N, C) {
       <div style="height:12px"></div>${btn('abs', 'דיווח על חופש או מחלה', 'sec full')}<div style="height:12px"></div>
       <div class="rows">${list(L, A, canEdit() ? 'e' : false)}</div>
       <p class="mut" style="margin-top:16px"${N.web ? ' hidden' : ''}>תזכורת כניסה ב־${cfg().morning} ותזכורת יציאה ב־${cfg().evening}, בימים ${cfg().days.map(d => DAYS[d]).join(', ')}.</p>
-      ${N.web ? `<a class="lnk" href="reminders.ics">הוספת התזכורות ליומן האייפון</a>` : btn('testn', 'בדיקת תזכורת', 'link')}${pin()}</main>`;
+      ${N.web ? `<a class="lnk" href="reminders.ics">הוספת התזכורות ליומן</a>` : btn('testn', 'בדיקת תזכורת', 'link')}${pin()}</main>`;
   }
   function list(L, A, ed) {
     const R = [...L.map(s => ({ d: ymd(s.in), k: s.in, h: `<span class="g"><b class="num">${dm(ymd(s.in))}</b> יום ${dayName(ymd(s.in))} ${flags(s)}<br>${range(s)}${s.brkMs ? ` <span class="mut">הפסקה ${dur(s.brkMs)}</span>` : ''}</span><b class="num">${s.out ? dur(net(s)) : ''}</b>`, a: 'edit', v: s.id })),
@@ -442,7 +442,7 @@ window.App = function (root, N, C) {
     taskundo: v => push('ביטול סימון', { [`taskState/${ses.uid}/${v}/done`]: null, ...reqDone(v, null) }, [`taskState/${ses.uid}/${v}/done`, null]), del: v => ses.role === 'mgr' && open('del', v), delok: v => mw({ [`shifts/${S.month}/${S.emp}/${v}`]: null }, 'המשמרת נמחקה'),
     addemp: () => open('addemp'), empedit: v => open('empedit', v), code: v => open('code', v), remove: v => open('remove', v),
     removeok: v => mw({ [`employees/${v}/active`]: false }, 'העובד הוסר'), restore: v => mw({ [`employees/${v}/active`]: true }, 'העובד הוחזר'),
-    share: v => { const u = C.projUrl.replace('project/', ''); N.share(`היי ${D.emps[v].name}, זו אפליקציית שעון הנוכחות של אביחי פילו.\n\nלטלפון אנדרואיד, הורדה ישירה:\n${u}shaon-nochehut.apk\nפותחים את הקובץ שירד ולוחצים ״התקנה״.\n\nלאייפון:\n${u}\nפותחים בספארי, לוחצים על כפתור השיתוף ובוחרים ״הוספה למסך הבית״.\n\nבכניסה הראשונה כותבים:\n${D.codes[v]}`); },
+    share: v => { const u = C.projUrl.replace('project/', ''); N.share(`היי ${D.emps[v].name}, זו אפליקציית שעון הנוכחות של אביחי פילו.\n\nלטלפון אנדרואיד, הורדה ישירה:\n${u}shaon-nochehut.apk\nפותחים את הקובץ שירד ולוחצים ״התקנה״.\n\nלאייפון, או אם ההורדה נחסמת באנדרואיד:\n${u}\nפותחים וממשיכים לפי ההוראות בדף (באייפון פותחים בספארי).\n\nבכניסה הראשונה כותבים:\n${D.codes[v]}`); },
     day: v => { v = +v; readSet(); const c = S.form; c.days = c.days.includes(v) ? c.days.filter(x => x !== v) : [...c.days, v].sort(); paint(); },
     xls: () => { N.save(`נוכחות ${S.month}.xlsx`, window.makeXlsx(report())); }, testn: () => N.testNotification(ses.role),
     logout: () => open('logout'), logoutok: () => logout(),
