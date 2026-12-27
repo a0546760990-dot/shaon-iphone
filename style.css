@@ -1,7 +1,7 @@
 :root{color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:#e6ebe7}
-.app{--bg:#e6ebe7;--card:#fcfdfb;--ink:#17302b;--mut:#566963;--line:#cfd8d2;--in:#0b6e45;--insoft:#d8ecdf;--brk:#8a5200;--brksoft:#f8e6c8;--out:#a3271d;--outsoft:#f7dfdb;
+body{margin:0;background:#f3f3f4}
+.app{--bg:#f3f3f4;--card:#fff;--ink:#222226;--mut:#5f5f66;--line:#dcdce0;--in:#e31e24;--insoft:#fde3e4;--brk:#8a5200;--brksoft:#f8e6c8;--out:#8f1217;--outsoft:#f2d9da;--brand:#e31e24;
  position:relative;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.45 Roboto,"Noto Sans Hebrew",Heebo,Arial,sans-serif;display:flex;flex-direction:column}
 .app h1{font-size:20px;margin:0;font-weight:700}.app h2{font-size:17px;margin:24px 0 8px;font-weight:700}
 .app p{margin:0 0 12px}
@@ -20,8 +20,14 @@ body{margin:0;background:#e6ebe7}
 /* כרטיס הניקוב */
 .app .punch{text-align:center;padding:22px 16px 18px}
 .app .clock{font-size:60px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-1px;direction:ltr}
-.app .big{width:184px;height:184px;border-radius:50%;font-size:30px;font-weight:700;color:#fff;margin:20px auto 14px;display:block;background:var(--in);box-shadow:0 0 0 8px var(--insoft)}
-.app .big.o{background:var(--out);box-shadow:0 0 0 8px var(--outsoft)}
+.app .big{width:184px;height:184px;border-radius:50%;font-size:30px;font-weight:700;color:#fff;margin:20px auto 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--in);box-shadow:0 0 0 8px var(--insoft)}
+.app .big img{width:92px;height:auto;display:block;pointer-events:none}
+.app .brand{display:flex;align-items:center;gap:10px;color:var(--brand);font-weight:800;font-size:19px;line-height:1.1}.app .brand img{height:34px;width:auto}.app .brand small{display:block;color:var(--ink);font-weight:500;font-size:12px}
+.app .hero{display:block;width:210px;max-width:70%;height:auto;margin:0 auto 14px}
+.app::before{content:"";display:block;height:6px;background:var(--brand)}
+.app header{padding-bottom:10px}
+.app .card.punch{border-top:4px solid var(--brand)}
+.app .big.o{background:#2b2b2f;box-shadow:0 0 0 8px #dedee0}
 .app .big:active{transform:scale(.97)}
 .app .slots{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;margin-top:10px}
 .app .slot{height:26px;border:1px solid var(--line);border-radius:4px;font-size:11px;display:grid;place-items:center;color:var(--mut);font-variant-numeric:tabular-nums}
@@ -49,4 +55,18 @@ body{margin:0;background:#e6ebe7}
 .app .dlg .act{display:flex;gap:8px;margin-top:8px}.app .dlg .act button{flex:1}
 .app .toast{position:fixed;bottom:84px;left:16px;right:16px;margin:auto;max-width:420px;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;text-align:center;z-index:9}
 .app .err{color:var(--out);font-weight:600;min-height:22px}
-.app .lnk{display:inline-block;padding:12px 14px;color:var(--ink);font-weight:600}
+/* סימן מים: הלוגו בהשתקפות על כל הדף */
+.app{position:relative}
+.app::after{content:"";position:fixed;left:0;right:0;top:60px;bottom:0;background:url(roof-red.png) center 55%/min(92vw,640px) auto no-repeat;opacity:.05;pointer-events:none;z-index:3}
+.tk{margin-bottom:12px}.tk h3{margin:0 0 4px;font-size:18px}.tk .ch{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+textarea{border:1px solid #9fb0a7;border-radius:10px;padding:10px;font-size:16px}
+
+/* פרויקטים */
+.app .tall{min-height:60px;font-size:20px}.app .new{border-inline-start:6px solid var(--out)}
+.app .dot{display:inline-block;min-width:20px;padding:0 6px;border-radius:99px;background:var(--out);color:#fff;font-size:13px;line-height:20px;text-align:center}
+.app .go{display:block;width:100%;text-align:start}
+.app fieldset{border:0;padding:0;margin:0 0 14px;min-width:0}.app legend{font-weight:600;font-size:14px;padding:0;margin-bottom:4px}
+.app .cks label{display:flex;align-items:center;gap:10px;margin:0;padding:8px 0;min-height:44px;font-size:16px;border-top:1px solid var(--line)}.app .cks label:first-child{border-top:0}
+.app .cks input{width:22px;height:22px;min-height:0;margin:0;flex:none;accent-color:var(--ink)}.app .cks small{color:var(--mut);font-weight:400}
+@media(max-width:520px){.app nav{padding:4px 2px}.app nav button{font-size:13px;padding:8px 1px}}
+.app .tag.ok{background:#d8ecdf;color:#0b6e45}
