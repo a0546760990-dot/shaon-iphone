@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 5; // זהה למספר ב־version.txt
+  const VER = 6; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:00', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -25,7 +25,8 @@ window.App = function (root, N, C) {
   // סיסמת עובד: מספר טלפון, או כל צירוף של אותיות וספרות שהמנהל קבע. קודים ישנים הם בני 12 תווים
   const norm = v => { let s = String(v).trim(); if (/^[\d\s()+.-]+$/.test(s)) { s = s.replace(/\D/g, ''); return s.length >= 11 && s.startsWith('972') ? '0' + s.slice(3).replace(/^0/, '') : s; } return s.toUpperCase().replace(/[^A-Z0-9א-ת]/g, ''); };
   const hex = c => 'h' + [...c].map(x => x.charCodeAt(0).toString(16)).join(''); // כתובת כניסה חייבת להיות באנגלית
-  const cred = (c, old) => ({ email: (old ? c.slice(0, 6) : /[א-ת]/.test(c) ? hex(c) : 'w' + c).toLowerCase() + '@clock.example.com', password: c, returnSecureToken: true });
+  const short = c => 'k' + [...c].map(x => { const n = x.charCodeAt(0); return (n > 1000 ? n - 1488 + 100 : n).toString(36).padStart(2, '0'); }).join(''); // קוד ארוך בעברית: עד 64 תווים בכתובת
+  const cred = (c, old) => ({ email: (old ? c.slice(0, 6) : /[א-ת]/.test(c) ? (hex(c).length < 60 ? hex(c) : short(c)) : 'w' + c).toLowerCase() + '@clock.example.com', password: c, returnSecureToken: true });
   async function signIn(c) { let r = /^[A-Z0-9]{12}$/.test(c) ? await auth('signInWithPassword', cred(c, true)) : { s: 400 }; if (r.s && r.s !== 200) r = await auth('signInWithPassword', cred(c)); return r; }
   let ses = store.get('ses', null), tok = null, exp = 0, tp = null;
   function setSes(b) { ses = { uid: b.localId, rt: b.refreshToken, role: null }; tok = b.idToken; exp = now() + (b.expiresIn - 300) * 1000; }
@@ -323,6 +324,7 @@ window.App = function (root, N, C) {
   const req = v => { const [p, id] = v.split('|'); return { p, id, ...((D.reqs[p] || {})[id] || {}) }; };
   const codeBox = v => `<label>קוד הכניסה, והסוף של הקישור${v ? '' : ' (לא חובה)'}<input name="pw" autocomplete="off" maxlength="24" value="${esc(v)}" placeholder="למשל: בית הכנסת 24"${v ? ' required' : ''}></label><p class="mut">אפשר לכתוב מה שנוח, בעברית או באנגלית, לפחות 6 תווים. ${v ? 'אחרי שינוי שולחים למנהל העבודה את הקישור החדש. הישן מפסיק לעבוד.' : 'אם משאירים ריק, נוצר קוד לבד.'}</p>`;
   const pwBox = v => `<label>מספר טלפון או סיסמה אחרת<input name="pw" dir="ltr" autocomplete="off" maxlength="24" value="${esc(v)}" placeholder="0501234567" required></label>`;
+  const codeForm = u => `<form data-f="setcode" data-v="${u}"><label>${D.projs[u] ? 'קוד הכניסה' : 'מספר טלפון או סיסמה'}<input class="codein" name="pw" autocomplete="off" maxlength="24" value="${esc(D.codes[u] || '')}" required></label><button class="sec full" value="save">שמירת הקוד</button><div class="err" role="alert"></div><div class="act"><button class="btn" value="share">${D.projs[u] ? 'שליחת הקישור' : 'שליחה לעובד'}</button>${btn('close', 'סגירה', 'sec')}</div></form>`;
   const DL = {
     newreq: () => `<form data-f="newreq"><h1 style="margin-bottom:12px">משימה חדשה</h1><label>מה צריך לעשות<input name="title" maxlength="80" placeholder="למשל: להחליף ידית בברז" required></label><label>איפה בפרויקט (לא חובה)<input name="place" maxlength="80" placeholder="למשל: קומה 2, שירותי גברים"></label><label>פירוט (לא חובה)<textarea name="note" rows="3" maxlength="400" style="width:100%;font:inherit"></textarea></label><div class="cks"><label><input type="checkbox" name="urgent"> דחוף</label></div>${sbm('שליחה')}</form>`,
     reqdel: id => `<h1>לבטל את המשימה?</h1><p>${esc((((D.reqs[ses.uid] || {})[id]) || {}).title)}</p><div class="act">${btn('reqdelok', 'ביטול המשימה', 'btn', id)}${btn('close', 'חזרה', 'sec')}</div>`,
@@ -331,7 +333,7 @@ window.App = function (root, N, C) {
     addproj: () => `<form data-f="addproj"><h1 style="margin-bottom:12px">פרויקט חדש</h1><label>שם הפרויקט<input name="name" maxlength="40" placeholder="למשל: בית הכנסת" required></label><label>שם מנהל העבודה (לא חובה)<input name="contact" maxlength="40"></label>${codeBox('')}${sbm('הוספה')}</form>`,
     projedit: p => `<form data-f="projedit" data-v="${p}"><h1 style="margin-bottom:12px">עריכת פרויקט</h1><label>שם הפרויקט<input name="name" maxlength="40" value="${esc(D.projs[p].name)}" required></label><label>שם מנהל העבודה<input name="contact" maxlength="40" value="${esc(D.projs[p].contact || '')}"></label>${codeBox(D.codes[p] || '')}${sbm('שמירה')}${btn('projoff', 'סגירת הפרויקט', 'link dan full', p)}</form>`,
     projoff: p => `<h1>לסגור את ${esc(D.projs[p].name)}?</h1><p>מנהל העבודה לא יוכל לשלוח משימות, והעובדים המשובצים ישוחררו מהפרויקט. השעות נשמרות, ואפשר לפתוח מחדש.</p><div class="act">${btn('projoffok', 'סגירת הפרויקט', 'btn', p)}${cancel}</div>`,
-    plink: p => `<h1>האפליקציה של ${esc(D.projs[p].name)}</h1><p class="mut" style="margin-top:6px">שולחים למנהל העבודה את הקישור. הוא פותח אותו, מוסיף למסך הבית ומתחיל לשלוח משימות. הקישור אישי לפרויקט, אז שולחים אותו רק אליו. לשינוי הקוד או השם: ״עריכה״.</p><div class="code">${esc(D.codes[p] || '')}</div><div class="act">${btn('sharep', 'שליחת הקישור', 'btn', p)}${btn('close', 'סגירה', 'sec')}</div>`,
+    plink: p => `<h1>האפליקציה של ${esc(D.projs[p].name)}</h1><p class="mut" style="margin-top:6px">שולחים למנהל העבודה את הקישור. הוא פותח אותו, מוסיף למסך הבית ומתחיל לשלוח משימות. הקישור אישי לפרויקט, אז שולחים אותו רק אליו. אפשר לשנות כאן את הקוד, בעברית או באנגלית.</p>${codeForm(p)}`,
     asg: p => `<form data-f="asg" data-v="${p}"><h1>מי עובד ב${esc(D.projs[p].name)}?</h1><fieldset style="margin-top:12px"><legend>עובדים</legend><div class="cks">${actives().map(e => { const c = projAt(e.u, now()); return `<label><input type="checkbox" name="who" value="${e.u}"${c === p ? ' checked' : ''}> ${esc(e.name)}${c && c !== p ? ` <small>עכשיו ב${esc(pName(c))}</small>` : ''}</label>`; }).join('') || '<span class="mut">עוד אין עובדים.</span>'}</div></fieldset><label>ממתי השעות נספרות לפרויקט<select name="from"><option value="auto">מעכשיו (${hm(now())})</option><option value="day">מתחילת היום</option></select></label><p class="mut">עובד שלא היה היום בשום פרויקט נרשם בכל מקרה מתחילת היום. השיבוץ נשאר גם בימים הבאים, עד שמשנים אותו.</p>${sbm('שמירה')}</form>`,
     out: () => `<h1>לסיים את יום העבודה?</h1><p>תירשם יציאה בשעה ${hm(now())}.</p><div class="act">${btn('out', 'יציאה')}${cancel}</div>`,
     abs: () => `<form data-f="abs"><h1 style="margin-bottom:12px">חופש או מחלה</h1>${absForm}${sbm('שליחה')}</form>`,
@@ -343,7 +345,7 @@ window.App = function (root, N, C) {
     addemp: () => `<form data-f="addemp"><h1 style="margin-bottom:12px">עובד חדש</h1><label>שם<input name="name" maxlength="40" required></label>${pwBox('')}${sbm('הוספה')}</form>`,
     empedit: u => `<form data-f="empedit" data-v="${u}"><h1 style="margin-bottom:12px">עריכת עובד</h1><label>שם<input name="name" maxlength="40" value="${esc(D.emps[u].name)}" required></label>${pwBox(D.codes[u] || '')}${sbm('שמירה')}${btn('remove', 'הסרת העובד', 'link dan full', u)}</form>`,
     remove: u => `<h1>להסיר את ${esc(D.emps[u].name)}?</h1><p>האפליקציה בטלפון שלו תפסיק לעבוד. השעות שנרשמו יישמרו, ואפשר להחזיר אותו.</p><div class="act">${btn('removeok', 'הסרה', 'btn', u)}${cancel}</div>`,
-    code: u => `<h1>הכניסה של ${esc(D.emps[u].name)}</h1><p class="mut" style="margin-top:6px">בשליחה העובד מקבל הודעה עם קישור הורדה לאנדרואיד, קישור לאייפון ומה לכתוב בכניסה. לשינוי: ״עריכה״ ליד השם.</p><div class="code">${esc(D.codes[u] || '')}</div><div class="act">${btn('share', 'שליחה לעובד', 'btn', u)}${btn('close', 'סגירה', 'sec')}</div>`,
+    code: u => `<h1>הכניסה של ${esc(D.emps[u].name)}</h1><p class="mut" style="margin-top:6px">בשליחה העובד מקבל הודעה עם קישור הורדה לאנדרואיד, קישור לאייפון ומה לכתוב בכניסה. אפשר לשנות כאן את הסיסמה.</p>${codeForm(u)}`,
     perm: u => { const e = D.emps[u], x = e.editUntil, op = x > now();
       return `<h1>הרשאת עדכון שעות: ${esc(e.name)}</h1><p>${op ? tag('in', 'פתוחה') + ' ' + (x >= FAR ? 'עד שתסגרו' : 'עד ' + hm(x) + ' ב־' + dm(ymd(x))) : tag('', 'סגורה')}</p><p class="mut">כשההרשאה פתוחה העובד יכול להוסיף ולתקן שעות של עצמו. אחרי שתסגרו, הוא לא יוכל.</p>
       <b style="font-size:14px">לפתוח לזמן קצוב</b><div class="chips">${[['1', 'שעה'], ['3', '3 שעות'], ['24', 'יום'], ['72', '3 ימים']].map(([h, t]) => `<button type="button" data-a="permopen" data-v="${u}|${h}">${t}</button>`).join('')}</div>
@@ -391,12 +393,21 @@ window.App = function (root, N, C) {
     await Promise.all(span6().map(async m => { const s = await db('GET', 'shifts/' + m); for (const u in s || {}) for (const k in s[u]) if (s[u][k].proj === p) P[`shifts/${m}/${u}/${k}/proj`] = w; }));
     return P;
   }
+  // שומר קוד חדש לעובד או לפרויקט. מחזיר את המזהה העדכני, או null אם לא נשמר
+  async function setCode(f, u, x) {
+    const pj = D.projs[u], old = D.codes[u] || '', er = f.querySelector('.err'), bs = f.querySelectorAll('button'); if (!x && norm(f.pw.value) === norm(old)) return u;
+    bs.forEach(b => { b.disabled = true; }); er.textContent = 'שומר…'; const dl = S.dlg;
+    try { const [w, c] = await login(f.pw.value), P = pj ? await moveProj(u, w, (x || pj).name) : await moveEmp(u, w); Object.assign(P[`${pj ? 'projects' : 'employees'}/${w}`], x || {}); P[`codes/${w}`] = c;
+      if (await mw(P)) { drop(old, u); if (S.emp === u) S.emp = w; open(pj ? 'plink' : 'code', w); return w; } S.dlg = dl;
+    } catch (e) { er.textContent = MSG[e.message] || (e.say ? e.message : MSG.srv); }
+    bs.forEach(b => { b.disabled = false; }); return null;
+  }
   const say = t => Object.assign(E(t), { say: true });
   // חשבון כניסה לעובד לפי מספר טלפון או סיסמה. מחזיר [מזהה, סיסמה]
   async function login(v) {
     const c = norm(v); if (c.length < 6) throw say('צריך לפחות 6 אותיות או ספרות.');
     let r = await auth('signUp', cred(c)); if (r.s === 400 && /EMAIL_EXISTS/.test(((r.b || {}).error || {}).message)) r = await auth('signInWithPassword', cred(c));
-    if (r.s !== 200) throw r.s ? say('אי אפשר להשתמש במספר הזה. נסו אחר.') : E('net');
+    if (r.s !== 200) throw r.s ? say('אי אפשר להשתמש בקוד הזה. נסו אחר. (' + String(((r.b || {}).error || {}).message || r.s).slice(0, 40) + ')') : E('net');
     const u = r.b.localId, e = D.emps[u]; if (e) throw say(e.active ? `המספר הזה כבר שייך ל${e.name}.` : `המספר הזה שייך ל${e.name}, שהוסר. אפשר להחזיר אותו ברשימת ״עובדים שהוסרו״.`); if (D.projs[u]) throw say(`הקוד הזה כבר שייך לפרויקט ${pName(u)}.`);
     return [u, /^\d+$/.test(c) ? c : String(v).trim()];
   }
@@ -487,17 +498,12 @@ window.App = function (root, N, C) {
     reqno: f => { const [p, id] = f.dataset.v.split('|'); return mw({ [`requests/${p}/${id}/status`]: 'no', [`requests/${p}/${id}/reply`]: f.reply.value.trim() || null }, 'התשובה נשלחה לפרויקט'); },
     addproj: async f => { const name = f.name.value.trim(), x = f.querySelector('.err'), b = f.querySelector('.btn'); if (!name) return; b.disabled = true;
       try { const [u, c] = f.pw.value.trim() ? await login(f.pw.value) : await newCode(); if (await mw({ [`projects/${u}`]: { name, active: true, created: SV, ...(f.contact.value.trim() ? { contact: f.contact.value.trim() } : {}) }, [`codes/${u}`]: c })) return open('plink', u); } catch (e) { x.textContent = MSG[e.message] || (e.say ? e.message : MSG.srv); } b.disabled = false; },
-    projedit: async f => { const n = f.name.value.trim(), p = f.dataset.v, old = D.codes[p] || ''; if (!n) return;
-      if (norm(f.pw.value) !== norm(old)) { const x = f.querySelector('.err'), b = f.querySelector('.btn'), ct = f.contact.value.trim(); b.disabled = true;
-        try { const [w, c] = await login(f.pw.value), P = await moveProj(p, w, n); Object.assign(P[`projects/${w}`], { name: n, contact: ct || null }); P[`codes/${w}`] = c;
-          if (await mw(P, 'הפרויקט עודכן')) { open('plink', w); return drop(old, p); }
-        } catch (e) { x.textContent = MSG[e.message] || (e.say ? e.message : MSG.srv); } b.disabled = false; return; }
+    setcode: async (f, b) => { const u = f.dataset.v, pj = !!D.projs[u], w = await setCode(f, u); if (!w) return; if (b === 'share') { A[pj ? 'sharep' : 'share'](w); } else toast('הקוד נשמר'); },
+    projedit: async f => { const n = f.name.value.trim(), p = f.dataset.v; if (!n) return;
+      if (norm(f.pw.value) !== norm(D.codes[p] || '')) { const w = await setCode(f, p, { name: n, contact: f.contact.value.trim() || null }); if (w) open('plink', w); return; }
       return mw({ [`codes/${p}`]: f.pw.value.trim(), [`projects/${p}/name`]: n, [`projects/${p}/contact`]: f.contact.value.trim() || null, ...Object.fromEntries([...Object.entries(D.emps).filter(([, e]) => e.proj === p).map(([u]) => [`employees/${u}/projName`, n]), ...taskList().filter(t => t.proj === p).map(t => [`tasks/${t.id}/projName`, n])]) }, 'נשמר'); },
     asg: f => { const p = f.dataset.v, d0 = at(ymd(now()), '00:00'), w = [...f.querySelectorAll('[name=who]')], P = {}; for (const i of w) { const c = projAt(i.value, now()), t = f.from.value === 'day' || (!projAt(i.value, d0) && !asgOf(i.value).some(a => a.t >= d0)) ? d0 : now(); if (i.checked && c !== p) Object.assign(P, assign(i.value, p, t)); else if (!i.checked && c === p) Object.assign(P, assign(i.value, '', t)); } if (!Object.keys(P).length) return close(); return mw(P, 'השיבוץ נשמר'); },
-    empedit: async f => { const n = f.name.value.trim(), u = f.dataset.v, x = f.querySelector('.err'), b = f.querySelector('.btn'), old = D.codes[u] || ''; if (!n) return; if (norm(f.pw.value) === norm(old)) return mw({ [`employees/${u}/name`]: n }, 'נשמר');
-      b.disabled = true; try { const [w, c] = await login(f.pw.value), P = await moveEmp(u, w); P[`employees/${w}`].name = n; P[`codes/${w}`] = c;
-        if (await mw(P, 'הסיסמה עודכנה')) { open('code', w); return drop(old, u); }
-      } catch (e) { x.textContent = MSG[e.message] || (e.say ? e.message : MSG.srv); } b.disabled = false; },
+    empedit: async f => { const n = f.name.value.trim(), u = f.dataset.v; if (!n) return; if (norm(f.pw.value) === norm(D.codes[u] || '')) return mw({ [`employees/${u}/name`]: n }, 'נשמר'); const w = await setCode(f, u, { name: n }); if (w) open('code', w); },
     sett: async () => { readSet(); const c = S.form, x = { morning: c.morning, evening: c.evening, days: c.days, deduct: c.deduct, needLoc: !!c.needLoc }; if (!x.days.length) return toast('בחרו לפחות יום עבודה אחד'); document.activeElement.blur(); if (await mw({ settings: x }, 'ההגדרות נשמרו')) S.form = null; }
   };
   function projReport() {
