@@ -6,12 +6,12 @@
   if (/Android/i.test(navigator.userAgent)) {
     // באנדרואיד מתקינים את האפליקציה עצמה
     root.innerHTML = `<main class="nar"><div style="height:4vh"></div><img src="icon-180.png" alt="" width="84" height="84" style="border-radius:19px"><h1 style="font-size:28px;margin:12px 0">שעון נוכחות לאנדרואיד</h1>
-      <div class="card"><p>מורידים את הקובץ, פותחים אותו ומאשרים התקנה. אחר כך מזינים את הקוד מהמנהל.</p><a class="lnk" href="shaon-nochehut.apk" download style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הורדת האפליקציה</a></div></main>`;
+      <div class="card"><p>מורידים את הקובץ, פותחים אותו ומאשרים התקנה. אחר כך כותבים את מספר הטלפון שלכם.</p><a class="lnk" href="shaon-nochehut.apk" download style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הורדת האפליקציה</a></div></main>`;
   } else if (!installed) {
     // הקוד נשמר רק באפליקציה שבמסך הבית, ולכן קודם מתקינים
     root.innerHTML = `<main class="nar"><div style="height:4vh"></div><img src="icon-180.png" alt="" width="84" height="84" style="border-radius:19px"><h1 style="font-size:28px;margin:12px 0">התקנה באייפון</h1>
       <div class="card" style="margin-bottom:12px"><b>1. תזכורות</b><p class="mut">תזכורת כניסה ב־8:00 ויציאה ב־17:00, בימים א עד ה. בחלון שנפתח בוחרים להוסיף ליומן.</p><a class="lnk" href="reminders.ics" style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הוספת התזכורות ליומן</a></div>
-      <div class="card"><b>2. אפליקציה במסך הבית</b><p class="mut" style="margin:6px 0 0">בספארי לוחצים על כפתור השיתוף (ריבוע עם חץ למעלה), בוחרים ״הוספה למסך הבית״ ומאשרים. אחר כך פותחים מהסמל החדש ומזינים את הקוד מהמנהל.</p></div></main>`;
+      <div class="card"><b>2. אפליקציה במסך הבית</b><p class="mut" style="margin:6px 0 0">בספארי לוחצים על כפתור השיתוף (ריבוע עם חץ למעלה), בוחרים ״הוספה למסך הבית״ ומאשרים. אחר כך פותחים מהסמל החדש וכותבים את מספר הטלפון שלכם.</p></div></main>`;
   } else {
     const K = 'nochehut.';
     window.Native = {

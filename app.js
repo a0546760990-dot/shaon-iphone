@@ -1,5 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
+  const VER = 2; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:00', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -21,6 +22,10 @@ window.App = function (root, N, C) {
   const http = (m, u, b) => new Promise(r => { const id = ++seq; wait[id] = r; N.http(id, m, u, b === undefined ? '' : JSON.stringify(b)); });
   function cb(id, s, t) { const r = wait[id]; delete wait[id]; let b = null; try { b = JSON.parse(t); } catch (e) { } if (r) r({ s, b }); }
   const auth = (op, b) => http('POST', `https://identitytoolkit.googleapis.com/v1/accounts:${op}?key=${key}`, b);
+  // סיסמת עובד: מספר טלפון, או כל צירוף של אותיות וספרות שהמנהל קבע. קודים ישנים הם בני 12 תווים
+  const norm = v => { let s = String(v).trim(); if (/^[\d\s()+.-]+$/.test(s)) { s = s.replace(/\D/g, ''); return s.length >= 11 && s.startsWith('972') ? '0' + s.slice(3).replace(/^0/, '') : s; } return s.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+  const cred = (c, old) => ({ email: (old ? c.slice(0, 6) : 'w' + c).toLowerCase() + '@clock.example.com', password: c, returnSecureToken: true });
+  async function signIn(c) { let r = c.length === 12 ? await auth('signInWithPassword', cred(c, true)) : { s: 400 }; if (r.s && r.s !== 200) r = await auth('signInWithPassword', cred(c)); return r; }
   let ses = store.get('ses', null), tok = null, exp = 0, tp = null;
   function setSes(b) { ses = { uid: b.localId, rt: b.refreshToken, role: null }; tok = b.idToken; exp = now() + (b.expiresIn - 300) * 1000; }
   function token(force) {
@@ -183,8 +188,8 @@ window.App = function (root, N, C) {
   const V = {
     load: () => `<main class="nar"><p class="mut">טוען…</p></main>`,
     cfg: () => `<main class="nar"><h1>האפליקציה עוד לא מחוברת</h1><p>צריך למלא את הקובץ config.js לפי שלב 1 במדריך, ולבנות את האפליקציה מחדש.</p></main>`,
-    who: () => C.mode === 'proj' ? whoP() : `<main class="nar"><div style="height:3vh"></div><img class="hero" src="logo-full.png" alt="אביחי פילו, תוספות בנייה וקונסטרוקציה"><h1 style="font-size:28px;text-align:center">שעון נוכחות</h1><p class="mut">הזינו את קוד ההצטרפות שקיבלתם מהמנהל.</p>
-      <form class="card" data-f="join"><label>קוד הצטרפות<input name="code" autocapitalize="characters" autocomplete="off" dir="ltr" required></label><div class="err" role="alert">${esc(S.err)}</div><button class="btn full"${S.busy ? ' disabled' : ''}>כניסה לאפליקציה</button></form>
+    who: () => C.mode === 'proj' ? whoP() : `<main class="nar"><div style="height:3vh"></div><img class="hero" src="logo-full.png" alt="אביחי פילו, תוספות בנייה וקונסטרוקציה"><h1 style="font-size:28px;text-align:center">שעון נוכחות</h1><p class="mut">נכנסים עם מספר הטלפון שלכם, או עם הסיסמה שקיבלתם מהמנהל.</p>
+      <form class="card" data-f="join"><label>מספר טלפון או סיסמה<input name="code" autocapitalize="characters" autocomplete="off" dir="ltr" required></label><div class="err" role="alert">${esc(S.err)}</div><button class="btn full"${S.busy ? ' disabled' : ''}>כניסה לאפליקציה</button></form>
       <p style="text-align:center;margin-top:16px">${btn('go', 'אני המנהל', 'link', 'mlog')}</p></main>`,
     mlog: () => `<main class="nar"><div style="height:3vh"></div><img class="hero" src="logo-full.png" alt="אביחי פילו" style="width:150px"><h1 style="font-size:28px;text-align:center">כניסת מנהל</h1><p class="mut">בפעם הראשונה בוחרים אימייל וסיסמה ולוחצים על ״הגדרת מנהל חדש״.</p>
       <form class="card" data-f="mlog"><label>אימייל<input name="email" type="email" dir="ltr" required></label><label>סיסמה (6 תווים לפחות)<input name="pw" type="password" dir="ltr" minlength="6" required></label>
@@ -291,7 +296,7 @@ window.App = function (root, N, C) {
   }
   function mEmps() {
     const off = Object.entries(D.emps).filter(([, e]) => !e.active);
-    return `<div class="bar">${btn('addemp', 'הוספת עובד')}</div><div class="rows">${actives().map(e => `<div class="row"><b class="g">${esc(e.name)}</b>${e.editUntil > now() ? tag('in', 'עדכון שעות פתוח') : ''}${btn('perm', 'הרשאות', 'sec', e.u)}${btn('code', 'קוד', 'sec', e.u)}${btn('empedit', 'עריכה', 'sec', e.u)}</div>`).join('') || '<div class="row mut">עוד אין עובדים.</div>'}</div>
+    return `<div class="bar">${btn('addemp', 'הוספת עובד')}</div><div class="rows">${actives().map(e => `<div class="row"><b class="g">${esc(e.name)}</b>${e.editUntil > now() ? tag('in', 'עדכון שעות פתוח') : ''}${btn('perm', 'הרשאות', 'sec', e.u)}${btn('code', 'כניסה', 'sec', e.u)}${btn('empedit', 'עריכה', 'sec', e.u)}</div>`).join('') || '<div class="row mut">עוד אין עובדים.</div>'}</div>
       ${off.length ? `<h2>עובדים שהוסרו</h2><p class="mut">השעות שלהם נשמרות בדוחות.</p><div class="rows">${off.map(([u, e]) => `<div class="row"><span class="g">${esc(e.name)}</span>${btn('restore', 'החזרה', 'sec', u)}</div>`).join('')}</div>` : ''}`;
   }
   function mTasks() {
@@ -307,7 +312,7 @@ window.App = function (root, N, C) {
     return `<form class="card" data-f="sett" style="max-width:480px"><h1 style="margin-bottom:12px">תזכורות לעובדים</h1><div class="two"><label>כניסה<input type="time" name="morning" value="${c.morning}" required></label><label>יציאה<input type="time" name="evening" value="${c.evening}" required></label></div>
       <b style="font-size:14px">ימי עבודה</b><div class="chips">${DAYS.map((d, i) => `<button type="button" aria-pressed="${c.days.includes(i)}" class="${c.days.includes(i) ? 'on' : ''}" data-a="day" data-v="${i}">${d}</button>`).join('')}</div>
       <label>מיקום בכניסה וביציאה<select name="loc"><option value="0"${c.needLoc ? '' : ' selected'}>לא נדרש</option><option value="1"${c.needLoc ? ' selected' : ''}>נדרש מהעובדים בכל כניסה ויציאה</option></select></label><label>הפסקות<select name="deduct"><option value="1"${c.deduct ? ' selected' : ''}>יורדות מסך השעות</option><option value="0"${c.deduct ? '' : ' selected'}>נספרות כשעות עבודה</option></select></label><button class="btn full">שמירה</button></form>
-      <p class="mut" style="margin-top:12px;max-width:480px">שינוי מגיע לטלפון של עובד בפעם הבאה שהוא פותח את האפליקציה.</p><div style="margin-top:12px">${btn('testn', 'בדיקת התראה', 'sec')} ${btn('logout', 'התנתקות', 'link')}</div>`;
+      <p class="mut" style="margin-top:12px;max-width:480px">שינוי מגיע לטלפון של עובד בפעם הבאה שהוא פותח את האפליקציה.</p><div style="margin-top:12px">${btn('testn', 'בדיקת התראה', 'sec')} ${btn('logout', 'התנתקות', 'link')}</div><p class="mut" style="margin-top:12px">גרסה ${VER}</p>`;
   }
   // ---------- חלונות ----------
   const cancel = btn('close', 'ביטול', 'sec'), sbm = t => `<div class="err" role="alert"></div><div class="act"><button class="btn">${t}</button>${cancel}</div>`;
@@ -315,6 +320,7 @@ window.App = function (root, N, C) {
   const whoF = () => `<fieldset><legend>למי</legend><div class="cks"><label><input type="checkbox" name="all" value="1"> כל העובדים</label>${actives().map(e => `<label><input type="checkbox" name="who" value="${e.u}"> ${esc(e.name)}${projAt(e.u, now()) ? ` <small>${esc(pName(projAt(e.u, now())))}</small>` : ''}</label>`).join('')}</div></fieldset>`;
   const pOpts = (sel, first) => `${first}${projs(true).filter(p => p.active || p.id === sel).map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}`;
   const req = v => { const [p, id] = v.split('|'); return { p, id, ...((D.reqs[p] || {})[id] || {}) }; };
+  const pwBox = v => `<label>מספר טלפון (זו הסיסמה של העובד)<input name="pw" inputmode="tel" dir="ltr" autocomplete="off" maxlength="24" value="${esc(v)}" placeholder="0501234567" required></label>`;
   const DL = {
     newreq: () => `<form data-f="newreq"><h1 style="margin-bottom:12px">משימה חדשה</h1><label>מה צריך לעשות<input name="title" maxlength="80" placeholder="למשל: להחליף ידית בברז" required></label><label>איפה בפרויקט (לא חובה)<input name="place" maxlength="80" placeholder="למשל: קומה 2, שירותי גברים"></label><label>פירוט (לא חובה)<textarea name="note" rows="3" maxlength="400" style="width:100%;font:inherit"></textarea></label><div class="cks"><label><input type="checkbox" name="urgent"> דחוף</label></div>${sbm('שליחה')}</form>`,
     reqdel: id => `<h1>לבטל את המשימה?</h1><p>${esc((((D.reqs[ses.uid] || {})[id]) || {}).title)}</p><div class="act">${btn('reqdelok', 'ביטול המשימה', 'btn', id)}${btn('close', 'חזרה', 'sec')}</div>`,
@@ -332,10 +338,10 @@ window.App = function (root, N, C) {
     edit: id => { const s = id ? shiftsOf(S.emp, S.month).find(x => x.id === id) : null, d = s ? ymd(s.in) : S.month === ym(now()) ? ymd(now()) : S.month + '-01';
       return `<form data-f="edit" data-v="${id || ''}"><h1 style="margin-bottom:12px">${s ? 'תיקון שעות' : 'הוספת משמרת'}</h1><label>תאריך<input type="date" name="d" value="${d}" required></label><div class="two"><label>כניסה<input type="time" name="i" value="${s ? hm(s.in) : '08:00'}" required></label><label>יציאה<input type="time" name="o" value="${s ? s.out ? hm(s.out) : '' : '17:00'}"></label></div><label>הפסקה בדקות<input type="number" inputmode="numeric" name="b" min="0" max="600" value="${s ? Math.round((s.brkMs || 0) / MIN) : 0}"></label>${ses.role === 'mgr' && projs(true).length ? `<label>פרויקט<select name="proj">${pOpts(s && s.proj, `<option value="">לפי השיבוץ</option><option value="-"${s && s.proj === '-' ? ' selected' : ''}>ללא פרויקט</option>`)}</select></label>` : ''}${s && (s.inLoc || s.outLoc) ? `<p class="mut">מיקום: ${mapLink(s.inLoc, 'כניסה במפה')} ${mapLink(s.outLoc, 'יציאה במפה')}</p>` : ''}${sbm('שמירה')}${s && ses.role === 'mgr' ? btn('del', 'מחיקת המשמרת', 'link dan full', id) : ''}</form>`; },
     del: id => `<h1>למחוק את המשמרת?</h1><p>אי אפשר לשחזר אותה אחרי המחיקה.</p><div class="act">${btn('delok', 'מחיקה', 'btn', id)}${cancel}</div>`,
-    addemp: () => `<form data-f="addemp"><h1 style="margin-bottom:12px">עובד חדש</h1><label>שם<input name="name" maxlength="40" required></label>${sbm('הוספה')}</form>`,
-    empedit: u => `<form data-f="empedit" data-v="${u}"><h1 style="margin-bottom:12px">עריכת עובד</h1><label>שם<input name="name" maxlength="40" value="${esc(D.emps[u].name)}" required></label>${sbm('שמירה')}${btn('remove', 'הסרת העובד', 'link dan full', u)}</form>`,
+    addemp: () => `<form data-f="addemp"><h1 style="margin-bottom:12px">עובד חדש</h1><label>שם<input name="name" maxlength="40" required></label>${pwBox('')}${sbm('הוספה')}</form>`,
+    empedit: u => `<form data-f="empedit" data-v="${u}"><h1 style="margin-bottom:12px">עריכת עובד</h1><label>שם<input name="name" maxlength="40" value="${esc(D.emps[u].name)}" required></label>${pwBox(D.codes[u] || '')}${sbm('שמירה')}${btn('remove', 'הסרת העובד', 'link dan full', u)}</form>`,
     remove: u => `<h1>להסיר את ${esc(D.emps[u].name)}?</h1><p>האפליקציה בטלפון שלו תפסיק לעבוד. השעות שנרשמו יישמרו, ואפשר להחזיר אותו.</p><div class="act">${btn('removeok', 'הסרה', 'btn', u)}${cancel}</div>`,
-    code: u => `<h1>קוד ההצטרפות של ${esc(D.emps[u].name)}</h1><p class="mut" style="margin-top:6px">העובד מתקין את האפליקציה ומזין את הקוד פעם אחת. הקוד אישי, אז שולחים אותו רק אליו.</p><div class="code">${esc(D.codes[u] || '')}</div><div class="act">${btn('share', 'שליחה לעובד', 'btn', u)}${btn('close', 'סגירה', 'sec')}</div>`,
+    code: u => `<h1>הכניסה של ${esc(D.emps[u].name)}</h1><p class="mut" style="margin-top:6px">העובד מתקין את האפליקציה וכותב את זה פעם אחת. לשינוי: ״עריכה״ ליד השם.</p><div class="code">${esc(D.codes[u] || '')}</div><div class="act">${btn('share', 'שליחה לעובד', 'btn', u)}${btn('close', 'סגירה', 'sec')}</div>`,
     perm: u => { const e = D.emps[u], x = e.editUntil, op = x > now();
       return `<h1>הרשאת עדכון שעות: ${esc(e.name)}</h1><p>${op ? tag('in', 'פתוחה') + ' ' + (x >= FAR ? 'עד שתסגרו' : 'עד ' + hm(x) + ' ב־' + dm(ymd(x))) : tag('', 'סגורה')}</p><p class="mut">כשההרשאה פתוחה העובד יכול להוסיף ולתקן שעות של עצמו. אחרי שתסגרו, הוא לא יוכל.</p>
       <b style="font-size:14px">לפתוח לזמן קצוב</b><div class="chips">${[['1', 'שעה'], ['3', '3 שעות'], ['24', 'יום'], ['72', '3 ימים']].map(([h, t]) => `<button type="button" data-a="permopen" data-v="${u}|${h}">${t}</button>`).join('')}</div>
@@ -369,6 +375,25 @@ window.App = function (root, N, C) {
   const assign = (u, p, t) => ({ ...Object.fromEntries(asgOf(u).filter(a => a.t >= t).map(a => [`assign/${u}/${a.k}`, null])), [`assign/${u}/${uidKey()}`]: { p, t }, [`employees/${u}/proj`]: p || null, [`employees/${u}/projName`]: p ? pName(p) : null });
   const backToInbox = id => { const t = D.tasks[id] || {}, q = t.req && (D.reqs[t.proj] || {})[t.req]; return q && !q.done ? { [`requests/${t.proj}/${t.req}/status`]: 'new', [`requests/${t.proj}/${t.req}/task`]: null } : {}; };
   function whoOf(f) { const x = f.querySelector('.err'); if (f.all.checked) return { scope: 'all' }; const w = [...f.querySelectorAll('[name=who]:checked')].map(i => i.value); if (!w.length) { x.textContent = 'סמנו למי המשימה.'; return null; } return w.length === 1 ? { scope: w[0] } : { scope: 'some', who: Object.fromEntries(w.map(u => [u, true])) }; }
+  const say = t => Object.assign(E(t), { say: true });
+  // חשבון כניסה לעובד לפי מספר טלפון או סיסמה. מחזיר [מזהה, סיסמה]
+  async function login(v) {
+    const c = norm(v); if (c.length < 6) throw say('צריך לפחות 6 ספרות או אותיות באנגלית.');
+    let r = await auth('signUp', cred(c)); if (r.s === 400 && /EMAIL_EXISTS/.test(((r.b || {}).error || {}).message)) r = await auth('signInWithPassword', cred(c));
+    if (r.s !== 200) throw r.s ? say('אי אפשר להשתמש במספר הזה. נסו אחר.') : E('net');
+    const u = r.b.localId, e = D.emps[u]; if (e) throw say(e.active ? `המספר הזה כבר שייך ל${e.name}.` : `המספר הזה שייך ל${e.name}, שהוסר. אפשר להחזיר אותו ברשימת ״עובדים שהוסרו״.`); if (D.projs[u]) throw say('המספר הזה תפוס.');
+    return [u, c];
+  }
+  // שינוי סיסמה פותח חשבון כניסה חדש, וכל הנתונים של העובד עוברים אליו בבת אחת
+  async function moveEmp(u, w) {
+    const M = [], P = {}, end = addM(ym(now()), 4); for (let m = '2026-06'; m <= end; m = addM(m, 1)) M.push(m);
+    const mv = (p, v) => { if (v) { P[p(w)] = v; P[p(u)] = null; } };
+    await Promise.all(M.flatMap(m => ['shifts', 'absences'].map(async k => mv(q => `${k}/${m}/${q}`, await db('GET', `${k}/${m}/${u}`)))));
+    const [e, ts, ag, tk] = await Promise.all([db('GET', 'employees/' + u), db('GET', 'taskState'), opt('assign'), db('GET', 'tasks')]);
+    P[`employees/${w}`] = e; P[`employees/${u}`] = null; P[`codes/${u}`] = null; mv(q => `taskState/${q}`, (ts || {})[u]); mv(q => `assign/${q}`, (ag || {})[u]);
+    for (const [id, t] of Object.entries(tk || {})) { if (t.scope === u) P[`tasks/${id}/scope`] = w; if ((t.who || {})[u]) { P[`tasks/${id}/who/${u}`] = null; P[`tasks/${id}/who/${w}`] = true; } }
+    return P;
+  }
   async function newCode() { const c = rnd(12), r = await auth('signUp', { email: c.slice(0, 6).toLowerCase() + '@clock.example.com', password: c, returnSecureToken: true }); if (r.s !== 200) throw E(r.s ? 'srv' : 'net'); return [r.b.localId, c.replace(/(.{4})(?=.)/g, '$1-')]; }
   let lastPunch = 0;
   const A = {
@@ -400,7 +425,7 @@ window.App = function (root, N, C) {
     taskundo: v => push('ביטול סימון', { [`taskState/${ses.uid}/${v}/done`]: null, ...reqDone(v, null) }, [`taskState/${ses.uid}/${v}/done`, null]), del: v => ses.role === 'mgr' && open('del', v), delok: v => mw({ [`shifts/${S.month}/${S.emp}/${v}`]: null }, 'המשמרת נמחקה'),
     addemp: () => open('addemp'), empedit: v => open('empedit', v), code: v => open('code', v), remove: v => open('remove', v),
     removeok: v => mw({ [`employees/${v}/active`]: false }, 'העובד הוסר'), restore: v => mw({ [`employees/${v}/active`]: true }, 'העובד הוחזר'),
-    share: v => N.share(`היי ${D.emps[v].name}, זה קוד ההצטרפות שלך לאפליקציית שעון הנוכחות: ${D.codes[v]}\nמתקינים את האפליקציה, פותחים אותה ומזינים את הקוד.`),
+    share: v => N.share(`היי ${D.emps[v].name}, זו אפליקציית שעון הנוכחות של אביחי פילו:\n${C.projUrl.replace('project/', '')}\nמתקינים, פותחים וכותבים פעם אחת: ${D.codes[v]}`),
     day: v => { v = +v; readSet(); const c = S.form; c.days = c.days.includes(v) ? c.days.filter(x => x !== v) : [...c.days, v].sort(); paint(); },
     xls: () => { N.save(`נוכחות ${S.month}.xlsx`, window.makeXlsx(report())); }, testn: () => N.testNotification(ses.role),
     logout: () => open('logout'), logoutok: () => logout(),
@@ -409,9 +434,9 @@ window.App = function (root, N, C) {
   function readSet() { const f = root.querySelector('[data-f=sett]'); Object.assign(S.form, { morning: f.morning.value, evening: f.evening.value, deduct: f.deduct.value === '1', needLoc: f.loc.value === '1' }); }
   const fe = t => { S.busy = false; S.err = t; paint(); };
   const F = {
-    join: async f => { const c = f.code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 12) return fe('בקוד צריכות להיות 12 אותיות וספרות.');
-      S.busy = true; f.querySelector('button').disabled = true; const r = await auth('signInWithPassword', { email: c.slice(0, 6).toLowerCase() + '@clock.example.com', password: c, returnSecureToken: true });
-      if (r.s !== 200) return fe(r.s ? 'הקוד לא נכון. בדקו מול המנהל.' : MSG.net);
+    join: async f => { const c = norm(f.code.value); if (c.length < 6) return fe('חסרות ספרות. בדקו שכתבתם את המספר המלא.');
+      S.busy = true; f.querySelector('button').disabled = true; const r = await signIn(c);
+      if (r.s !== 200) return fe(r.s ? 'המספר או הסיסמה לא נכונים. בדקו מול המנהל.' : MSG.net);
       setSes(r.b); try { S.busy = false; f.code.blur(); await enter(); } catch (e) { ses = null; fe(e.message === 'noemp' ? 'החשבון הזה הושבת. פנו למנהל.' : MSG[e.message] || MSG.srv); } },
     mlog: async (f, b) => { const nw = b === 'new', q = { email: f.email.value.trim(), password: f.pw.value, returnSecureToken: true }; f.querySelectorAll('button').forEach(x => { x.disabled = true; });
       let r = await auth(nw ? 'signUp' : 'signInWithPassword', q); const m = r.b && r.b.error && r.b.error.message || '';
@@ -434,9 +459,8 @@ window.App = function (root, N, C) {
       if (ses.role === 'emp' && !canEdit()) { x.textContent = 'ההרשאה לעדכון שעות נסגרה.'; return; }
       const v = { in: i, brkMs: b, edited: now() }; if (ses.role === 'emp') v.byEmp = true; if (f.proj ? f.proj.value : s && s.proj) v.proj = f.proj ? f.proj.value : s.proj; if (s && s.inLoc) v.inLoc = s.inLoc; if (s && s.outLoc) v.outLoc = s.outLoc; if (o) v.out = o; else if (s && s.brkStart) v.brkStart = s.brkStart;
       const n = id || uidKey(), p = { [`shifts/${ym(i)}/${S.emp}/${n}`]: v }; if (s && ym(i) !== S.month) p[`shifts/${S.month}/${S.emp}/${id}`] = null; const ok = await mw(p, 'השעות נשמרו'); if (ok && ses.role === 'emp') S.emp = null; return ok; },
-    addemp: async f => { const name = f.name.value.trim(), x = f.querySelector('.err'), b = f.querySelector('.btn'); if (!name) return; b.disabled = true; const c = rnd(12);
-      const r = await auth('signUp', { email: c.slice(0, 6).toLowerCase() + '@clock.example.com', password: c, returnSecureToken: true }); if (r.s !== 200) { b.disabled = false; x.textContent = r.s ? MSG.srv : MSG.net; return; }
-      const u = r.b.localId; if (await mw({ [`employees/${u}`]: { name, active: true }, [`codes/${u}`]: c.replace(/(.{4})(?=.)/g, '$1-') })) open('code', u); else b.disabled = false; },
+    addemp: async f => { const name = f.name.value.trim(), x = f.querySelector('.err'), b = f.querySelector('.btn'); if (!name) return; b.disabled = true;
+      try { const [u, c] = await login(f.pw.value); if (await mw({ [`employees/${u}`]: { name, active: true }, [`codes/${u}`]: c })) return open('code', u); } catch (e) { x.textContent = MSG[e.message] || (e.say ? e.message : MSG.srv); } b.disabled = false; },
     perm: f => { const t = +new Date(f.until.value), x = f.querySelector('.err'); if (!(t > now())) { x.textContent = 'בחרו מועד עתידי.'; return; } return mw({ [`employees/${f.dataset.v}/editUntil`]: t }, 'ההרשאה נפתחה'); },
     newtask: f => { const title = f.title.value.trim(); if (!title) return; const w = whoOf(f); if (!w) return; const t = { title, ...w, created: SV }; if (f.proj && f.proj.value) { t.proj = f.proj.value; t.projName = pName(t.proj); } if (f.note.value.trim()) t.note = f.note.value.trim(); if (f.due.value) t.due = at(f.due.value, '12:00'); return mw({ [`tasks/${uidKey()}`]: t }, 'המשימה נוצרה'); },
     newreq: f => { const title = f.title.value.trim(); if (!title) return; const id = uidKey(), p = `requests/${ses.uid}/${id}`, q = { title, status: 'new', created: SV }; if (f.place.value.trim()) q.place = f.place.value.trim(); if (f.note.value.trim()) q.note = f.note.value.trim(); if (f.urgent.checked) q.urgent = true;
@@ -448,7 +472,10 @@ window.App = function (root, N, C) {
       try { const [u, c] = await newCode(); if (await mw({ [`projects/${u}`]: { name, active: true, created: SV, ...(f.contact.value.trim() ? { contact: f.contact.value.trim() } : {}) }, [`codes/${u}`]: c })) return open('plink', u); } catch (e) { x.textContent = MSG[e.message] || MSG.srv; } b.disabled = false; },
     projedit: f => { const n = f.name.value.trim(), p = f.dataset.v; if (n) return mw({ [`projects/${p}/name`]: n, [`projects/${p}/contact`]: f.contact.value.trim() || null, ...Object.fromEntries([...Object.entries(D.emps).filter(([, e]) => e.proj === p).map(([u]) => [`employees/${u}/projName`, n]), ...taskList().filter(t => t.proj === p).map(t => [`tasks/${t.id}/projName`, n])]) }, 'נשמר'); },
     asg: f => { const p = f.dataset.v, d0 = at(ymd(now()), '00:00'), w = [...f.querySelectorAll('[name=who]')], P = {}; for (const i of w) { const c = projAt(i.value, now()), t = f.from.value === 'day' || (!projAt(i.value, d0) && !asgOf(i.value).some(a => a.t >= d0)) ? d0 : now(); if (i.checked && c !== p) Object.assign(P, assign(i.value, p, t)); else if (!i.checked && c === p) Object.assign(P, assign(i.value, '', t)); } if (!Object.keys(P).length) return close(); return mw(P, 'השיבוץ נשמר'); },
-    empedit: f => { const n = f.name.value.trim(); if (n) return mw({ [`employees/${f.dataset.v}/name`]: n }, 'נשמר'); },
+    empedit: async f => { const n = f.name.value.trim(), u = f.dataset.v, x = f.querySelector('.err'), b = f.querySelector('.btn'), old = D.codes[u] || ''; if (!n) return; if (norm(f.pw.value) === norm(old)) return mw({ [`employees/${u}/name`]: n }, 'נשמר');
+      b.disabled = true; try { const [w, c] = await login(f.pw.value), P = await moveEmp(u, w); P[`employees/${w}`].name = n; P[`codes/${w}`] = c;
+        if (await mw(P, 'הסיסמה עודכנה')) { open('code', w); const r = old ? await signIn(norm(old)) : { s: 0 }; if (r.s === 200 && r.b.localId === u) await auth('delete', { idToken: r.b.idToken }); return; }
+      } catch (e) { x.textContent = MSG[e.message] || (e.say ? e.message : MSG.srv); } b.disabled = false; },
     sett: async () => { readSet(); const c = S.form, x = { morning: c.morning, evening: c.evening, days: c.days, deduct: c.deduct, needLoc: !!c.needLoc }; if (!x.days.length) return toast('בחרו לפחות יום עבודה אחד'); document.activeElement.blur(); if (await mw({ settings: x }, 'ההגדרות נשמרו')) S.form = null; }
   };
   function projReport() {
