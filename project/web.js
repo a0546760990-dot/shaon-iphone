@@ -7,7 +7,7 @@
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('project/sw.js').catch(() => { });
   // באייפון בלי manifest הסמל נשמר עם הכתובת המלאה, כולל הקוד
   if (!ios) { const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'project/manifest.json'; document.head.appendChild(l); }
-  const code = decodeURIComponent(location.hash.slice(1)).toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  let code = location.hash.slice(1); try { code = decodeURIComponent(code); } catch (e) { } code = code.replace(/[^A-Za-z0-9א-ת -]/g, '').trim();
   if (code && code !== ls.get('code')) { ['ses', 'cache', 'out'].forEach(k => ls.set(k, '')); ls.set('code', code); } // קישור של פרויקט אחר
   window.Native = {
     web: true, get: ls.get, set: ls.set,

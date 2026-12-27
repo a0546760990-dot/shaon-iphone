@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 2; // זהה למספר ב־version.txt
+  const VER = 3; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:00', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -23,9 +23,10 @@ window.App = function (root, N, C) {
   function cb(id, s, t) { const r = wait[id]; delete wait[id]; let b = null; try { b = JSON.parse(t); } catch (e) { } if (r) r({ s, b }); }
   const auth = (op, b) => http('POST', `https://identitytoolkit.googleapis.com/v1/accounts:${op}?key=${key}`, b);
   // סיסמת עובד: מספר טלפון, או כל צירוף של אותיות וספרות שהמנהל קבע. קודים ישנים הם בני 12 תווים
-  const norm = v => { let s = String(v).trim(); if (/^[\d\s()+.-]+$/.test(s)) { s = s.replace(/\D/g, ''); return s.length >= 11 && s.startsWith('972') ? '0' + s.slice(3).replace(/^0/, '') : s; } return s.toUpperCase().replace(/[^A-Z0-9]/g, ''); };
-  const cred = (c, old) => ({ email: (old ? c.slice(0, 6) : 'w' + c).toLowerCase() + '@clock.example.com', password: c, returnSecureToken: true });
-  async function signIn(c) { let r = c.length === 12 ? await auth('signInWithPassword', cred(c, true)) : { s: 400 }; if (r.s && r.s !== 200) r = await auth('signInWithPassword', cred(c)); return r; }
+  const norm = v => { let s = String(v).trim(); if (/^[\d\s()+.-]+$/.test(s)) { s = s.replace(/\D/g, ''); return s.length >= 11 && s.startsWith('972') ? '0' + s.slice(3).replace(/^0/, '') : s; } return s.toUpperCase().replace(/[^A-Z0-9א-ת]/g, ''); };
+  const hex = c => 'h' + [...c].map(x => x.charCodeAt(0).toString(16)).join(''); // כתובת כניסה חייבת להיות באנגלית
+  const cred = (c, old) => ({ email: (old ? c.slice(0, 6) : /[א-ת]/.test(c) ? hex(c) : 'w' + c).toLowerCase() + '@clock.example.com', password: c, returnSecureToken: true });
+  async function signIn(c) { let r = /^[A-Z0-9]{12}$/.test(c) ? await auth('signInWithPassword', cred(c, true)) : { s: 400 }; if (r.s && r.s !== 200) r = await auth('signInWithPassword', cred(c)); return r; }
   let ses = store.get('ses', null), tok = null, exp = 0, tp = null;
   function setSes(b) { ses = { uid: b.localId, rt: b.refreshToken, role: null }; tok = b.idToken; exp = now() + (b.expiresIn - 300) * 1000; }
   function token(force) {
@@ -305,7 +306,7 @@ window.App = function (root, N, C) {
     return `${I.length ? `<h2 style="margin-top:4px">חדשות מפרויקטים ${tag('bad', I.length)}</h2>${I.map(q => `<div class="card tk new"><h3>${esc(q.title)} ${q.urgent ? tag('bad', 'דחוף') : ''}</h3><p style="margin:4px 0"><b>${esc(pName(q.p))}</b> <span class="mut num">${when(q.created || now())}</span></p>${rBody(q)}<div class="bar" style="margin:12px 0 0">${btn('give', 'חלוקה לעובדים', 'btn', q.p + '|' + q.id)}${btn('reqno', 'לא לביצוע', 'sec', q.p + '|' + q.id)}</div></div>`).join('')}<h2>משימות שחולקו</h2>` : ''}<div class="bar">${btn('newtask', 'משימה חדשה')}</div>${L.map(t => { const R = E.filter(e => forU(t, e.u)), seen = R.filter(e => tst(e.u, t.id).seen).length, done = R.filter(e => tst(e.u, t.id).done).length;
       return `<div class="card tk"><h3>${esc(t.title)} ${t.scope === 'all' ? tag('', 'כללית') : ''}${t.projName ? tag('brk', esc(t.projName)) : ''}</h3>${t.place ? `<p style="margin:4px 0"><b>איפה:</b> ${esc(t.place)}</p>` : ''}${t.note ? `<p style="margin:4px 0">${esc(t.note)}</p>` : ''}<p class="mut" style="margin:4px 0">נוצרה ${dm(ymd(t.created || now()))}${t.due ? ', עד ' + dm(ymd(t.due)) : ''} · ראו ${seen} מתוך ${R.length} · בוצע ${done} מתוך ${R.length}</p>
         <div class="ch">${R.map(e => { const s = tst(e.u, t.id); return `<span class="tag ${s.done ? 'in' : s.seen ? 'brk' : 'bad'}">${esc(e.name)}: ${s.done ? 'בוצע' : s.seen ? 'ראה' : 'לא ראה'}</span>`; }).join('') || '<span class="mut">אין עובדים פעילים.</span>'}</div>
-        <div style="margin-top:8px">${btn('taskdel', 'מחיקה', 'link dan', t.id)}</div></div>`; }).join('') || '<div class="card mut">עוד אין משימות. לוחצים על ״משימה חדשה״.</div>'}`;
+        <div style="margin-top:8px">${btn('taskedit', 'עריכה', 'sec', t.id)} ${btn('taskdel', 'מחיקה', 'link dan', t.id)}</div></div>`; }).join('') || '<div class="card mut">עוד אין משימות. לוחצים על ״משימה חדשה״.</div>'}`;
   }
   function mSet() {
     const c = S.form || (S.form = cfg());
@@ -317,24 +318,25 @@ window.App = function (root, N, C) {
   // ---------- חלונות ----------
   const cancel = btn('close', 'ביטול', 'sec'), sbm = t => `<div class="err" role="alert"></div><div class="act"><button class="btn">${t}</button>${cancel}</div>`;
   const absForm = `<label>סוג<select name="type"><option value="vacation">חופש</option><option value="sick">מחלה</option></select></label><div class="two"><label>מתאריך<input type="date" name="from" required></label><label>עד תאריך<input type="date" name="to" required></label></div>`;
-  const whoF = () => `<fieldset><legend>למי</legend><div class="cks"><label><input type="checkbox" name="all" value="1"> כל העובדים</label>${actives().map(e => `<label><input type="checkbox" name="who" value="${e.u}"> ${esc(e.name)}${projAt(e.u, now()) ? ` <small>${esc(pName(projAt(e.u, now())))}</small>` : ''}</label>`).join('')}</div></fieldset>`;
+  const whoF = (t = {}) => `<fieldset><legend>למי</legend><div class="cks"><label><input type="checkbox" name="all" value="1"${t.scope === 'all' ? ' checked' : ''}> כל העובדים</label>${actives().map(e => `<label><input type="checkbox" name="who" value="${e.u}"${t.scope && t.scope !== 'all' && forU(t, e.u) ? ' checked' : ''}> ${esc(e.name)}${projAt(e.u, now()) ? ` <small>${esc(pName(projAt(e.u, now())))}</small>` : ''}</label>`).join('')}</div></fieldset>`;
   const pOpts = (sel, first) => `${first}${projs(true).filter(p => p.active || p.id === sel).map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}`;
   const req = v => { const [p, id] = v.split('|'); return { p, id, ...((D.reqs[p] || {})[id] || {}) }; };
-  const pwBox = v => `<label>מספר טלפון (זו הסיסמה של העובד)<input name="pw" inputmode="tel" dir="ltr" autocomplete="off" maxlength="24" value="${esc(v)}" placeholder="0501234567" required></label>`;
+  const codeBox = v => `<label>קוד הכניסה, והסוף של הקישור${v ? '' : ' (לא חובה)'}<input name="pw" autocomplete="off" maxlength="24" value="${esc(v)}" placeholder="למשל: בית הכנסת 24"${v ? ' required' : ''}></label><p class="mut">אפשר לכתוב מה שנוח, בעברית או באנגלית, לפחות 6 תווים. ${v ? 'אחרי שינוי שולחים למנהל העבודה את הקישור החדש. הישן מפסיק לעבוד.' : 'אם משאירים ריק, נוצר קוד לבד.'}</p>`;
+  const pwBox = v => `<label>מספר טלפון או סיסמה אחרת<input name="pw" dir="ltr" autocomplete="off" maxlength="24" value="${esc(v)}" placeholder="0501234567" required></label>`;
   const DL = {
     newreq: () => `<form data-f="newreq"><h1 style="margin-bottom:12px">משימה חדשה</h1><label>מה צריך לעשות<input name="title" maxlength="80" placeholder="למשל: להחליף ידית בברז" required></label><label>איפה בפרויקט (לא חובה)<input name="place" maxlength="80" placeholder="למשל: קומה 2, שירותי גברים"></label><label>פירוט (לא חובה)<textarea name="note" rows="3" maxlength="400" style="width:100%;font:inherit"></textarea></label><div class="cks"><label><input type="checkbox" name="urgent"> דחוף</label></div>${sbm('שליחה')}</form>`,
     reqdel: id => `<h1>לבטל את המשימה?</h1><p>${esc((((D.reqs[ses.uid] || {})[id]) || {}).title)}</p><div class="act">${btn('reqdelok', 'ביטול המשימה', 'btn', id)}${btn('close', 'חזרה', 'sec')}</div>`,
-    give: v => { const q = req(v); return `<form data-f="give" data-v="${v}"><h1>חלוקה לעובדים</h1><p style="margin:6px 0 12px"><b>${esc(q.title)}</b><br><span class="mut">${esc(pName(q.p))}${q.place ? ', ' + esc(q.place) : ''}</span></p>${whoF()}<label>להשלים עד (לא חובה)<input type="date" name="due"></label>${sbm('שליחה לעובדים')}</form>`; },
+    give: v => { const q = req(v); return `<form data-f="give" data-v="${v}"><h1>חלוקה לעובדים</h1><p class="mut" style="margin:6px 0 12px">${esc(pName(q.p))}</p><label>המשימה<input name="title" maxlength="80" value="${esc(q.title)}" required></label><label>איפה<input name="place" maxlength="80" value="${esc(q.place || '')}"></label><label>פירוט<textarea name="note" rows="2" maxlength="400" style="width:100%;font:inherit">${esc(q.note || '')}</textarea></label>${whoF()}<label>להשלים עד (לא חובה)<input type="date" name="due"></label>${sbm('שליחה לעובדים')}</form>`; },
     reqno: v => `<form data-f="reqno" data-v="${v}"><h1>לא לביצוע</h1><p>${esc(req(v).title)}</p><label>תשובה לפרויקט (לא חובה)<input name="reply" maxlength="200"></label>${sbm('שליחה')}</form>`,
-    addproj: () => `<form data-f="addproj"><h1 style="margin-bottom:12px">פרויקט חדש</h1><label>שם הפרויקט<input name="name" maxlength="40" placeholder="למשל: בית הכנסת" required></label><label>שם מנהל העבודה (לא חובה)<input name="contact" maxlength="40"></label>${sbm('הוספה')}</form>`,
-    projedit: p => `<form data-f="projedit" data-v="${p}"><h1 style="margin-bottom:12px">עריכת פרויקט</h1><label>שם הפרויקט<input name="name" maxlength="40" value="${esc(D.projs[p].name)}" required></label><label>שם מנהל העבודה<input name="contact" maxlength="40" value="${esc(D.projs[p].contact || '')}"></label>${sbm('שמירה')}${btn('projoff', 'סגירת הפרויקט', 'link dan full', p)}</form>`,
+    addproj: () => `<form data-f="addproj"><h1 style="margin-bottom:12px">פרויקט חדש</h1><label>שם הפרויקט<input name="name" maxlength="40" placeholder="למשל: בית הכנסת" required></label><label>שם מנהל העבודה (לא חובה)<input name="contact" maxlength="40"></label>${codeBox('')}${sbm('הוספה')}</form>`,
+    projedit: p => `<form data-f="projedit" data-v="${p}"><h1 style="margin-bottom:12px">עריכת פרויקט</h1><label>שם הפרויקט<input name="name" maxlength="40" value="${esc(D.projs[p].name)}" required></label><label>שם מנהל העבודה<input name="contact" maxlength="40" value="${esc(D.projs[p].contact || '')}"></label>${codeBox(D.codes[p] || '')}${sbm('שמירה')}${btn('projoff', 'סגירת הפרויקט', 'link dan full', p)}</form>`,
     projoff: p => `<h1>לסגור את ${esc(D.projs[p].name)}?</h1><p>מנהל העבודה לא יוכל לשלוח משימות, והעובדים המשובצים ישוחררו מהפרויקט. השעות נשמרות, ואפשר לפתוח מחדש.</p><div class="act">${btn('projoffok', 'סגירת הפרויקט', 'btn', p)}${cancel}</div>`,
-    plink: p => `<h1>האפליקציה של ${esc(D.projs[p].name)}</h1><p class="mut" style="margin-top:6px">שולחים למנהל העבודה את הקישור. הוא פותח אותו, מוסיף למסך הבית ומתחיל לשלוח משימות. הקישור אישי לפרויקט, אז שולחים אותו רק אליו.</p><div class="code">${esc(D.codes[p] || '')}</div><div class="act">${btn('sharep', 'שליחת הקישור', 'btn', p)}${btn('close', 'סגירה', 'sec')}</div>`,
+    plink: p => `<h1>האפליקציה של ${esc(D.projs[p].name)}</h1><p class="mut" style="margin-top:6px">שולחים למנהל העבודה את הקישור. הוא פותח אותו, מוסיף למסך הבית ומתחיל לשלוח משימות. הקישור אישי לפרויקט, אז שולחים אותו רק אליו. לשינוי הקוד או השם: ״עריכה״.</p><div class="code">${esc(D.codes[p] || '')}</div><div class="act">${btn('sharep', 'שליחת הקישור', 'btn', p)}${btn('close', 'סגירה', 'sec')}</div>`,
     asg: p => `<form data-f="asg" data-v="${p}"><h1>מי עובד ב${esc(D.projs[p].name)}?</h1><fieldset style="margin-top:12px"><legend>עובדים</legend><div class="cks">${actives().map(e => { const c = projAt(e.u, now()); return `<label><input type="checkbox" name="who" value="${e.u}"${c === p ? ' checked' : ''}> ${esc(e.name)}${c && c !== p ? ` <small>עכשיו ב${esc(pName(c))}</small>` : ''}</label>`; }).join('') || '<span class="mut">עוד אין עובדים.</span>'}</div></fieldset><label>ממתי השעות נספרות לפרויקט<select name="from"><option value="auto">מעכשיו (${hm(now())})</option><option value="day">מתחילת היום</option></select></label><p class="mut">עובד שלא היה היום בשום פרויקט נרשם בכל מקרה מתחילת היום. השיבוץ נשאר גם בימים הבאים, עד שמשנים אותו.</p>${sbm('שמירה')}</form>`,
     out: () => `<h1>לסיים את יום העבודה?</h1><p>תירשם יציאה בשעה ${hm(now())}.</p><div class="act">${btn('out', 'יציאה')}${cancel}</div>`,
     abs: () => `<form data-f="abs"><h1 style="margin-bottom:12px">חופש או מחלה</h1>${absForm}${sbm('שליחה')}</form>`,
     absdel: d => `<h1>לבטל את הדיווח על ${dm(d)}?</h1><div class="act">${btn('absdelok', 'ביטול הדיווח', 'btn', d)}${btn('close', 'חזרה', 'sec')}</div>`,
-    absedit: d => { const a = absOf(S.emp, S.month).find(x => x.d === d); return `<h1>${ABS[a.type]}, ${dm(d)}</h1><div class="act" style="margin-top:16px">${a.status === 'pending' ? btn('absok', 'אישור', 'btn', S.emp + '|' + d) : ''}${btn('absno', 'מחיקה', 'sec dan', S.emp + '|' + d)}${cancel}</div>`; },
+    absedit: d => { const a = absOf(S.emp, S.month).find(x => x.d === d); return `<h1>${ABS[a.type]}, ${dm(d)}</h1><div class="act" style="margin-top:16px">${a.status === 'pending' ? btn('absok', 'אישור', 'btn', S.emp + '|' + d) : ''}${btn('abstype', 'שינוי ל' + (a.type === 'sick' ? 'חופש' : 'מחלה'), 'sec', S.emp + '|' + d + '|' + (a.type === 'sick' ? 'vacation' : 'sick'))}${btn('absno', 'מחיקה', 'sec dan', S.emp + '|' + d)}${cancel}</div>`; },
     edit: id => { const s = id ? shiftsOf(S.emp, S.month).find(x => x.id === id) : null, d = s ? ymd(s.in) : S.month === ym(now()) ? ymd(now()) : S.month + '-01';
       return `<form data-f="edit" data-v="${id || ''}"><h1 style="margin-bottom:12px">${s ? 'תיקון שעות' : 'הוספת משמרת'}</h1><label>תאריך<input type="date" name="d" value="${d}" required></label><div class="two"><label>כניסה<input type="time" name="i" value="${s ? hm(s.in) : '08:00'}" required></label><label>יציאה<input type="time" name="o" value="${s ? s.out ? hm(s.out) : '' : '17:00'}"></label></div><label>הפסקה בדקות<input type="number" inputmode="numeric" name="b" min="0" max="600" value="${s ? Math.round((s.brkMs || 0) / MIN) : 0}"></label>${ses.role === 'mgr' && projs(true).length ? `<label>פרויקט<select name="proj">${pOpts(s && s.proj, `<option value="">לפי השיבוץ</option><option value="-"${s && s.proj === '-' ? ' selected' : ''}>ללא פרויקט</option>`)}</select></label>` : ''}${s && (s.inLoc || s.outLoc) ? `<p class="mut">מיקום: ${mapLink(s.inLoc, 'כניסה במפה')} ${mapLink(s.outLoc, 'יציאה במפה')}</p>` : ''}${sbm('שמירה')}${s && ses.role === 'mgr' ? btn('del', 'מחיקת המשמרת', 'link dan full', id) : ''}</form>`; },
     del: id => `<h1>למחוק את המשמרת?</h1><p>אי אפשר לשחזר אותה אחרי המחיקה.</p><div class="act">${btn('delok', 'מחיקה', 'btn', id)}${cancel}</div>`,
@@ -350,6 +352,8 @@ window.App = function (root, N, C) {
       <div class="act" style="margin-top:12px">${op ? btn('permclose', 'סגירה עכשיו', 'btn', u) : ''}${btn('close', 'סגירה', 'sec')}</div>`; },
     newtask: () => `<form data-f="newtask"><h1 style="margin-bottom:12px">משימה חדשה</h1><label>כותרת<input name="title" maxlength="80" required></label><label>פירוט (לא חובה)<textarea name="note" rows="3" maxlength="400" style="width:100%;font:inherit"></textarea></label>
       ${whoF()}${projs().length ? `<label>פרויקט (לא חובה)<select name="proj">${pOpts('', '<option value="">ללא</option>')}</select></label>` : ''}<label>להשלים עד (לא חובה)<input type="date" name="due"></label>${sbm('יצירה')}</form>`,
+    taskedit: id => { const t = D.tasks[id] || {}; return `<form data-f="newtask" data-v="${id}"><h1 style="margin-bottom:12px">עריכת משימה</h1><label>כותרת<input name="title" maxlength="80" value="${esc(t.title)}" required></label><label>איפה (לא חובה)<input name="place" maxlength="80" value="${esc(t.place || '')}"></label><label>פירוט (לא חובה)<textarea name="note" rows="3" maxlength="400" style="width:100%;font:inherit">${esc(t.note || '')}</textarea></label>
+      ${whoF(t)}${!t.req && projs().length ? `<label>פרויקט (לא חובה)<select name="proj">${pOpts(t.proj, '<option value="">ללא</option>')}</select></label>` : ''}<label>להשלים עד (לא חובה)<input type="date" name="due" value="${t.due ? ymd(t.due) : ''}"></label>${sbm('שמירה')}</form>`; },
     taskdel: id => `<h1>למחוק את המשימה?</h1><p>${esc((D.tasks[id] || {}).title)}<br>היא תיעלם גם מהעובדים.${(D.tasks[id] || {}).req ? ' אם עוד לא בוצעה, היא תחזור לרשימת החדשות מהפרויקט.' : ''}</p><div class="act">${btn('taskdelok', 'מחיקה', 'btn', id)}${cancel}</div>`,
     logout: () => ses.role === 'proj' ? `<h1>לצאת מהפרויקט?</h1><p>כדי לחזור צריך את הקישור או את הקוד.</p><div class="act">${btn('logoutok', 'יציאה')}${cancel}</div>` : `<h1>להתנתק מהטאבלט?</h1><p>לא יתקבלו כאן התראות עד שתתחברו שוב.</p><div class="act">${btn('logoutok', 'התנתקות')}${cancel}</div>`
   };
@@ -375,18 +379,30 @@ window.App = function (root, N, C) {
   const assign = (u, p, t) => ({ ...Object.fromEntries(asgOf(u).filter(a => a.t >= t).map(a => [`assign/${u}/${a.k}`, null])), [`assign/${u}/${uidKey()}`]: { p, t }, [`employees/${u}/proj`]: p || null, [`employees/${u}/projName`]: p ? pName(p) : null });
   const backToInbox = id => { const t = D.tasks[id] || {}, q = t.req && (D.reqs[t.proj] || {})[t.req]; return q && !q.done ? { [`requests/${t.proj}/${t.req}/status`]: 'new', [`requests/${t.proj}/${t.req}/task`]: null } : {}; };
   function whoOf(f) { const x = f.querySelector('.err'); if (f.all.checked) return { scope: 'all' }; const w = [...f.querySelectorAll('[name=who]:checked')].map(i => i.value); if (!w.length) { x.textContent = 'סמנו למי המשימה.'; return null; } return w.length === 1 ? { scope: w[0] } : { scope: 'some', who: Object.fromEntries(w.map(u => [u, true])) }; }
+  const span6 = () => { const M = [], end = addM(ym(now()), 4); for (let m = '2026-06'; m <= end; m = addM(m, 1)) M.push(m); return M; };
+  const drop = async (c, u) => { const r = c ? await signIn(norm(c)) : { s: 0 }; if (r.s === 200 && r.b.localId === u) await auth('delete', { idToken: r.b.idToken }); }; // סוגר את הכניסה הישנה
+  // שינוי קוד של פרויקט: כל מה ששייך לפרויקט עובר למזהה החדש
+  async function moveProj(p, w, name) {
+    const P = {}, [pj, rq, ag, tk, em] = await Promise.all(['projects/' + p, 'requests/' + p, 'assign', 'tasks', 'employees'].map(k => db('GET', k)));
+    P[`projects/${w}`] = pj; P[`projects/${p}`] = null; P[`codes/${p}`] = null; if (rq) { P[`requests/${w}`] = rq; P[`requests/${p}`] = null; }
+    for (const u in ag || {}) for (const k in ag[u]) if (ag[u][k].p === p) P[`assign/${u}/${k}/p`] = w;
+    for (const id in tk || {}) if (tk[id].proj === p) { P[`tasks/${id}/proj`] = w; P[`tasks/${id}/projName`] = name; }
+    for (const u in em || {}) if (em[u].proj === p) { P[`employees/${u}/proj`] = w; P[`employees/${u}/projName`] = name; }
+    await Promise.all(span6().map(async m => { const s = await db('GET', 'shifts/' + m); for (const u in s || {}) for (const k in s[u]) if (s[u][k].proj === p) P[`shifts/${m}/${u}/${k}/proj`] = w; }));
+    return P;
+  }
   const say = t => Object.assign(E(t), { say: true });
   // חשבון כניסה לעובד לפי מספר טלפון או סיסמה. מחזיר [מזהה, סיסמה]
   async function login(v) {
-    const c = norm(v); if (c.length < 6) throw say('צריך לפחות 6 ספרות או אותיות באנגלית.');
+    const c = norm(v); if (c.length < 6) throw say('צריך לפחות 6 אותיות או ספרות.');
     let r = await auth('signUp', cred(c)); if (r.s === 400 && /EMAIL_EXISTS/.test(((r.b || {}).error || {}).message)) r = await auth('signInWithPassword', cred(c));
     if (r.s !== 200) throw r.s ? say('אי אפשר להשתמש במספר הזה. נסו אחר.') : E('net');
-    const u = r.b.localId, e = D.emps[u]; if (e) throw say(e.active ? `המספר הזה כבר שייך ל${e.name}.` : `המספר הזה שייך ל${e.name}, שהוסר. אפשר להחזיר אותו ברשימת ״עובדים שהוסרו״.`); if (D.projs[u]) throw say('המספר הזה תפוס.');
-    return [u, c];
+    const u = r.b.localId, e = D.emps[u]; if (e) throw say(e.active ? `המספר הזה כבר שייך ל${e.name}.` : `המספר הזה שייך ל${e.name}, שהוסר. אפשר להחזיר אותו ברשימת ״עובדים שהוסרו״.`); if (D.projs[u]) throw say(`הקוד הזה כבר שייך לפרויקט ${pName(u)}.`);
+    return [u, /^\d+$/.test(c) ? c : String(v).trim()];
   }
   // שינוי סיסמה פותח חשבון כניסה חדש, וכל הנתונים של העובד עוברים אליו בבת אחת
   async function moveEmp(u, w) {
-    const M = [], P = {}, end = addM(ym(now()), 4); for (let m = '2026-06'; m <= end; m = addM(m, 1)) M.push(m);
+    const M = span6(), P = {};
     const mv = (p, v) => { if (v) { P[p(w)] = v; P[p(u)] = null; } };
     await Promise.all(M.flatMap(m => ['shifts', 'absences'].map(async k => mv(q => `${k}/${m}/${q}`, await db('GET', `${k}/${m}/${u}`)))));
     const [e, ts, ag, tk] = await Promise.all([db('GET', 'employees/' + u), db('GET', 'taskState'), opt('assign'), db('GET', 'tasks')]);
@@ -406,7 +422,7 @@ window.App = function (root, N, C) {
     addproj: () => S.rules ? toast('קודם צריך לעדכן את הכללים ב־Firebase.') : open('addproj'), projedit: v => open('projedit', v), projoff: v => open('projoff', v), plink: v => open('plink', v), asg: v => open('asg', v),
     projback: v => mw({ [`projects/${v}/active`]: true }, 'הפרויקט נפתח מחדש'),
     projoffok: v => mw({ [`projects/${v}/active`]: false, ...Object.assign({}, ...actives().filter(e => projAt(e.u, now()) === v).map(e => assign(e.u, '', now()))) }, 'הפרויקט נסגר'),
-    sharep: v => N.share(`שלום${D.projs[v].contact ? ' ' + D.projs[v].contact : ''}, זו האפליקציה לשליחת משימות לאביחי פילו עבור ${D.projs[v].name}:\n${C.projUrl}#${D.codes[v]}\nפותחים את הקישור, מוסיפים למסך הבית, ושולחים משימה בכפתור ״משימה חדשה״.\nאם מתבקש קוד: ${D.codes[v]}`),
+    sharep: v => N.share(`שלום${D.projs[v].contact ? ' ' + D.projs[v].contact : ''}, זו האפליקציה לשליחת משימות לאביחי פילו עבור ${D.projs[v].name}:\n${C.projUrl}#${encodeURIComponent(D.codes[v].replace(/\s+/g, '-'))}\nפותחים את הקישור, מוסיפים למסך הבית, ושולחים משימה בכפתור ״משימה חדשה״.\nאם מתבקש קוד: ${D.codes[v]}`),
     xlsp: () => loadAll().then(() => N.save(`שעות לפי פרויקט ${S.month}.xlsx`, window.makeXlsx(projReport()))),
     in: async () => { if (openOf(ses.uid) || now() - lastPunch < 2000) return; const loc = await needLoc(); if (loc === false) return; if (openOf(ses.uid) || now() - lastPunch < 2000) return; const t = lastPunch = now(), p = `shifts/${ym(t)}/${ses.uid}/${uidKey()}`; push('כניסה', { [p]: { in: t, inSent: SV, ...(loc ? { inLoc: loc } : {}) }, ...ev('in', t) }, [p + '/in', t]); toast('נרשמה כניסה ב־' + hm(t)); },
     askout: () => { if (now() - lastPunch > 2000) open('out'); },
@@ -416,10 +432,11 @@ window.App = function (root, N, C) {
     abs: () => open('abs'), absadd: () => open('abs'), absdel: v => open('absdel', v), absedit: v => open('absedit', v),
     absdelok: v => { S.dlg = null; paint(); const p = `absences/${v.slice(0, 7)}/${ses.uid}/${v}`; push('ביטול דיווח', { [p]: null }, [p, null]); },
     absok: v => { const [u, d] = v.split('|'); return mw({ [`absences/${d.slice(0, 7)}/${u}/${d}/status`]: 'approved' }, 'אושר'); },
+    abstype: v => { const [u, d, t] = v.split('|'); return mw({ [`absences/${d.slice(0, 7)}/${u}/${d}/type`]: t }, 'עודכן'); },
     absno: v => { const [u, d] = v.split('|'); return mw({ [`absences/${d.slice(0, 7)}/${u}/${d}`]: null }, 'הוסר'); },
     edit: v => { if (ses.role === 'emp') S.emp = ses.uid; open('edit', v); }, add: () => { if (ses.role === 'emp') S.emp = ses.uid; open('edit', ''); },
     perm: v => open('perm', v), permopen: v => { const [u, h] = v.split('|'); return mw({ [`employees/${u}/editUntil`]: +h ? now() + h * HR : FAR }, 'ההרשאה נפתחה'); }, permclose: v => mw({ [`employees/${v}/editUntil`]: null }, 'ההרשאה נסגרה'),
-    newtask: () => open('newtask'), taskdel: v => open('taskdel', v),
+    newtask: () => open('newtask'), taskedit: v => open('taskedit', v), taskdel: v => open('taskdel', v),
     taskdelok: v => mw({ [`tasks/${v}`]: null, ...backToInbox(v), ...Object.fromEntries(Object.keys(D.emps).map(u => [`taskState/${u}/${v}`, null])) }, 'המשימה נמחקה'),
     taskdone: v => push('משימה בוצעה', { [`taskState/${ses.uid}/${v}/done`]: SV, ...reqDone(v, SV), ...((D.tasks[v] || {}).req ? ev('done', now(), String(D.tasks[v].title).slice(0, 80)) : {}) }, [`taskState/${ses.uid}/${v}/done`, null]),
     taskundo: v => push('ביטול סימון', { [`taskState/${ses.uid}/${v}/done`]: null, ...reqDone(v, null) }, [`taskState/${ses.uid}/${v}/done`, null]), del: v => ses.role === 'mgr' && open('del', v), delok: v => mw({ [`shifts/${S.month}/${S.emp}/${v}`]: null }, 'המשמרת נמחקה'),
@@ -462,19 +479,24 @@ window.App = function (root, N, C) {
     addemp: async f => { const name = f.name.value.trim(), x = f.querySelector('.err'), b = f.querySelector('.btn'); if (!name) return; b.disabled = true;
       try { const [u, c] = await login(f.pw.value); if (await mw({ [`employees/${u}`]: { name, active: true }, [`codes/${u}`]: c })) return open('code', u); } catch (e) { x.textContent = MSG[e.message] || (e.say ? e.message : MSG.srv); } b.disabled = false; },
     perm: f => { const t = +new Date(f.until.value), x = f.querySelector('.err'); if (!(t > now())) { x.textContent = 'בחרו מועד עתידי.'; return; } return mw({ [`employees/${f.dataset.v}/editUntil`]: t }, 'ההרשאה נפתחה'); },
-    newtask: f => { const title = f.title.value.trim(); if (!title) return; const w = whoOf(f); if (!w) return; const t = { title, ...w, created: SV }; if (f.proj && f.proj.value) { t.proj = f.proj.value; t.projName = pName(t.proj); } if (f.note.value.trim()) t.note = f.note.value.trim(); if (f.due.value) t.due = at(f.due.value, '12:00'); return mw({ [`tasks/${uidKey()}`]: t }, 'המשימה נוצרה'); },
+    newtask: f => { const title = f.title.value.trim(); if (!title) return; const w = whoOf(f); if (!w) return; const id = f.dataset.v, o = id && D.tasks[id] || {}, t = { title, ...w, created: o.created || SV }; if (o.req) Object.assign(t, { req: o.req, proj: o.proj, projName: o.projName }); if (f.place && f.place.value.trim()) t.place = f.place.value.trim(); if (f.proj && f.proj.value) { t.proj = f.proj.value; t.projName = pName(t.proj); } if (f.note.value.trim()) t.note = f.note.value.trim(); if (f.due.value) t.due = at(f.due.value, '12:00'); return mw({ [`tasks/${id || uidKey()}`]: t }, id ? 'המשימה עודכנה' : 'המשימה נוצרה'); },
     newreq: f => { const title = f.title.value.trim(); if (!title) return; const id = uidKey(), p = `requests/${ses.uid}/${id}`, q = { title, status: 'new', created: SV }; if (f.place.value.trim()) q.place = f.place.value.trim(); if (f.note.value.trim()) q.note = f.note.value.trim(); if (f.urgent.checked) q.urgent = true;
       S.dlg = null; paint(); push('משימה חדשה', { [p]: q, ...ev('req', now(), (q.urgent ? 'דחוף: ' : '') + title) }, [p + '/title', title]); toast('המשימה נשלחה לאביחי'); },
-    give: f => { const w = whoOf(f); if (!w) return; const q = req(f.dataset.v), id = uidKey(), t = { title: q.title, ...w, created: SV, proj: q.p, projName: pName(q.p), req: q.id }; if (q.note) t.note = q.note; if (q.place) t.place = q.place; if (f.due.value) t.due = at(f.due.value, '12:00');
+    give: f => { const w = whoOf(f); if (!w) return; const q = req(f.dataset.v), id = uidKey(), t = { title: f.title.value.trim() || q.title, ...w, created: SV, proj: q.p, projName: pName(q.p), req: q.id }; if (f.note.value.trim()) t.note = f.note.value.trim(); if (f.place.value.trim()) t.place = f.place.value.trim(); if (f.due.value) t.due = at(f.due.value, '12:00');
       return mw({ [`tasks/${id}`]: t, [`requests/${q.p}/${q.id}/status`]: 'ok', [`requests/${q.p}/${q.id}/task`]: id }, 'המשימה נשלחה לעובדים'); },
     reqno: f => { const [p, id] = f.dataset.v.split('|'); return mw({ [`requests/${p}/${id}/status`]: 'no', [`requests/${p}/${id}/reply`]: f.reply.value.trim() || null }, 'התשובה נשלחה לפרויקט'); },
     addproj: async f => { const name = f.name.value.trim(), x = f.querySelector('.err'), b = f.querySelector('.btn'); if (!name) return; b.disabled = true;
-      try { const [u, c] = await newCode(); if (await mw({ [`projects/${u}`]: { name, active: true, created: SV, ...(f.contact.value.trim() ? { contact: f.contact.value.trim() } : {}) }, [`codes/${u}`]: c })) return open('plink', u); } catch (e) { x.textContent = MSG[e.message] || MSG.srv; } b.disabled = false; },
-    projedit: f => { const n = f.name.value.trim(), p = f.dataset.v; if (n) return mw({ [`projects/${p}/name`]: n, [`projects/${p}/contact`]: f.contact.value.trim() || null, ...Object.fromEntries([...Object.entries(D.emps).filter(([, e]) => e.proj === p).map(([u]) => [`employees/${u}/projName`, n]), ...taskList().filter(t => t.proj === p).map(t => [`tasks/${t.id}/projName`, n])]) }, 'נשמר'); },
+      try { const [u, c] = f.pw.value.trim() ? await login(f.pw.value) : await newCode(); if (await mw({ [`projects/${u}`]: { name, active: true, created: SV, ...(f.contact.value.trim() ? { contact: f.contact.value.trim() } : {}) }, [`codes/${u}`]: c })) return open('plink', u); } catch (e) { x.textContent = MSG[e.message] || (e.say ? e.message : MSG.srv); } b.disabled = false; },
+    projedit: async f => { const n = f.name.value.trim(), p = f.dataset.v, old = D.codes[p] || ''; if (!n) return;
+      if (norm(f.pw.value) !== norm(old)) { const x = f.querySelector('.err'), b = f.querySelector('.btn'), ct = f.contact.value.trim(); b.disabled = true;
+        try { const [w, c] = await login(f.pw.value), P = await moveProj(p, w, n); Object.assign(P[`projects/${w}`], { name: n, contact: ct || null }); P[`codes/${w}`] = c;
+          if (await mw(P, 'הפרויקט עודכן')) { open('plink', w); return drop(old, p); }
+        } catch (e) { x.textContent = MSG[e.message] || (e.say ? e.message : MSG.srv); } b.disabled = false; return; }
+      return mw({ [`codes/${p}`]: f.pw.value.trim(), [`projects/${p}/name`]: n, [`projects/${p}/contact`]: f.contact.value.trim() || null, ...Object.fromEntries([...Object.entries(D.emps).filter(([, e]) => e.proj === p).map(([u]) => [`employees/${u}/projName`, n]), ...taskList().filter(t => t.proj === p).map(t => [`tasks/${t.id}/projName`, n])]) }, 'נשמר'); },
     asg: f => { const p = f.dataset.v, d0 = at(ymd(now()), '00:00'), w = [...f.querySelectorAll('[name=who]')], P = {}; for (const i of w) { const c = projAt(i.value, now()), t = f.from.value === 'day' || (!projAt(i.value, d0) && !asgOf(i.value).some(a => a.t >= d0)) ? d0 : now(); if (i.checked && c !== p) Object.assign(P, assign(i.value, p, t)); else if (!i.checked && c === p) Object.assign(P, assign(i.value, '', t)); } if (!Object.keys(P).length) return close(); return mw(P, 'השיבוץ נשמר'); },
     empedit: async f => { const n = f.name.value.trim(), u = f.dataset.v, x = f.querySelector('.err'), b = f.querySelector('.btn'), old = D.codes[u] || ''; if (!n) return; if (norm(f.pw.value) === norm(old)) return mw({ [`employees/${u}/name`]: n }, 'נשמר');
       b.disabled = true; try { const [w, c] = await login(f.pw.value), P = await moveEmp(u, w); P[`employees/${w}`].name = n; P[`codes/${w}`] = c;
-        if (await mw(P, 'הסיסמה עודכנה')) { open('code', w); const r = old ? await signIn(norm(old)) : { s: 0 }; if (r.s === 200 && r.b.localId === u) await auth('delete', { idToken: r.b.idToken }); return; }
+        if (await mw(P, 'הסיסמה עודכנה')) { open('code', w); return drop(old, u); }
       } catch (e) { x.textContent = MSG[e.message] || (e.say ? e.message : MSG.srv); } b.disabled = false; },
     sett: async () => { readSet(); const c = S.form, x = { morning: c.morning, evening: c.evening, days: c.days, deduct: c.deduct, needLoc: !!c.needLoc }; if (!x.days.length) return toast('בחרו לפחות יום עבודה אחד'); document.activeElement.blur(); if (await mw({ settings: x }, 'ההגדרות נשמרו')) S.form = null; }
   };

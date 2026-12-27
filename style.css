@@ -70,3 +70,4 @@ textarea{border:1px solid #9fb0a7;border-radius:10px;padding:10px;font-size:16px
 .app .cks input{width:22px;height:22px;min-height:0;margin:0;flex:none;accent-color:var(--ink)}.app .cks small{color:var(--mut);font-weight:400}
 @media(max-width:520px){.app nav{padding:4px 2px}.app nav button{font-size:13px;padding:8px 1px}}
 .app .tag.ok{background:#d8ecdf;color:#0b6e45}
+@media(max-width:520px){.app .row{flex-wrap:wrap}.app .row>.g{min-width:70px}}
