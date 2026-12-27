@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 3; // זהה למספר ב־version.txt
+  const VER = 4; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:00', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -343,7 +343,7 @@ window.App = function (root, N, C) {
     addemp: () => `<form data-f="addemp"><h1 style="margin-bottom:12px">עובד חדש</h1><label>שם<input name="name" maxlength="40" required></label>${pwBox('')}${sbm('הוספה')}</form>`,
     empedit: u => `<form data-f="empedit" data-v="${u}"><h1 style="margin-bottom:12px">עריכת עובד</h1><label>שם<input name="name" maxlength="40" value="${esc(D.emps[u].name)}" required></label>${pwBox(D.codes[u] || '')}${sbm('שמירה')}${btn('remove', 'הסרת העובד', 'link dan full', u)}</form>`,
     remove: u => `<h1>להסיר את ${esc(D.emps[u].name)}?</h1><p>האפליקציה בטלפון שלו תפסיק לעבוד. השעות שנרשמו יישמרו, ואפשר להחזיר אותו.</p><div class="act">${btn('removeok', 'הסרה', 'btn', u)}${cancel}</div>`,
-    code: u => `<h1>הכניסה של ${esc(D.emps[u].name)}</h1><p class="mut" style="margin-top:6px">העובד מתקין את האפליקציה וכותב את זה פעם אחת. לשינוי: ״עריכה״ ליד השם.</p><div class="code">${esc(D.codes[u] || '')}</div><div class="act">${btn('share', 'שליחה לעובד', 'btn', u)}${btn('close', 'סגירה', 'sec')}</div>`,
+    code: u => `<h1>הכניסה של ${esc(D.emps[u].name)}</h1><p class="mut" style="margin-top:6px">בשליחה העובד מקבל הודעה עם קישור הורדה לאנדרואיד, קישור לאייפון ומה לכתוב בכניסה. לשינוי: ״עריכה״ ליד השם.</p><div class="code">${esc(D.codes[u] || '')}</div><div class="act">${btn('share', 'שליחה לעובד', 'btn', u)}${btn('close', 'סגירה', 'sec')}</div>`,
     perm: u => { const e = D.emps[u], x = e.editUntil, op = x > now();
       return `<h1>הרשאת עדכון שעות: ${esc(e.name)}</h1><p>${op ? tag('in', 'פתוחה') + ' ' + (x >= FAR ? 'עד שתסגרו' : 'עד ' + hm(x) + ' ב־' + dm(ymd(x))) : tag('', 'סגורה')}</p><p class="mut">כשההרשאה פתוחה העובד יכול להוסיף ולתקן שעות של עצמו. אחרי שתסגרו, הוא לא יוכל.</p>
       <b style="font-size:14px">לפתוח לזמן קצוב</b><div class="chips">${[['1', 'שעה'], ['3', '3 שעות'], ['24', 'יום'], ['72', '3 ימים']].map(([h, t]) => `<button type="button" data-a="permopen" data-v="${u}|${h}">${t}</button>`).join('')}</div>
@@ -442,7 +442,7 @@ window.App = function (root, N, C) {
     taskundo: v => push('ביטול סימון', { [`taskState/${ses.uid}/${v}/done`]: null, ...reqDone(v, null) }, [`taskState/${ses.uid}/${v}/done`, null]), del: v => ses.role === 'mgr' && open('del', v), delok: v => mw({ [`shifts/${S.month}/${S.emp}/${v}`]: null }, 'המשמרת נמחקה'),
     addemp: () => open('addemp'), empedit: v => open('empedit', v), code: v => open('code', v), remove: v => open('remove', v),
     removeok: v => mw({ [`employees/${v}/active`]: false }, 'העובד הוסר'), restore: v => mw({ [`employees/${v}/active`]: true }, 'העובד הוחזר'),
-    share: v => N.share(`היי ${D.emps[v].name}, זו אפליקציית שעון הנוכחות של אביחי פילו:\n${C.projUrl.replace('project/', '')}\nמתקינים, פותחים וכותבים פעם אחת: ${D.codes[v]}`),
+    share: v => { const u = C.projUrl.replace('project/', ''); N.share(`היי ${D.emps[v].name}, זו אפליקציית שעון הנוכחות של אביחי פילו.\n\nלטלפון אנדרואיד, הורדה ישירה:\n${u}shaon-nochehut.apk\nפותחים את הקובץ שירד ולוחצים ״התקנה״.\n\nלאייפון:\n${u}\nפותחים בספארי, לוחצים על כפתור השיתוף ובוחרים ״הוספה למסך הבית״.\n\nבכניסה הראשונה כותבים:\n${D.codes[v]}`); },
     day: v => { v = +v; readSet(); const c = S.form; c.days = c.days.includes(v) ? c.days.filter(x => x !== v) : [...c.days, v].sort(); paint(); },
     xls: () => { N.save(`נוכחות ${S.month}.xlsx`, window.makeXlsx(report())); }, testn: () => N.testNotification(ses.role),
     logout: () => open('logout'), logoutok: () => logout(),

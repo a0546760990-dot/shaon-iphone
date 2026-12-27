@@ -1,5 +1,5 @@
 // פותח את דף הפרויקט גם בלי אינטרנט. נתונים לא נשמרים כאן.
-const C = 'nochehut-project-1', F = ['./', 'web.js', '../style.css', '../config.js', '../xlsx.js', '../app.js', '../icon-180.png', '../logo-full.png', '../roof-red.png', '../roof-white.png'];
+const C = 'nochehut-project-2', F = ['./', 'web.js', '../style.css', '../config.js', '../xlsx.js', '../app.js', '../icon-180.png', '../logo-full.png', '../roof-red.png', '../roof-white.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(F))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
