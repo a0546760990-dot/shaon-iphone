@@ -1,9 +1,9 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 7; // זהה למספר ב־version.txt
+  const VER = 8; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
-  const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:00', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
+  const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:40', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
   const now = () => Date.now(), p2 = n => String(n).padStart(2, '0');
   const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; }, ym = t => ymd(t).slice(0, 7);
   const hm = t => { const d = new Date(t); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
@@ -53,7 +53,8 @@ window.App = function (root, N, C) {
   function blank() { return { shifts: {}, abs: {}, emps: {}, codes: {}, set: DEF, me: null, tasks: {}, ts: {}, projs: {}, reqs: {}, asg: {} }; }
   let D = store.get('cache', null) || blank(); D = Object.assign(blank(), D);
   let out = store.get('out', []), S = { scr: 'load', tab: 'today', month: ym(now()), emp: null, err: '', busy: false, dlg: null, online: true };
-  const save = () => store.set('cache', D), cfg = () => Object.assign({}, DEF, D.set || {}, { days: Object.values((D.set || {}).days || DEF.days) });
+  const save = () => store.set('cache', D), cfg = () => Object.assign({}, DEF, D.set || {}, (D.set || {}).v ? {} : { morning: DEF.morning, evening: DEF.evening }, { // שעות שנשמרו לפני גרסה 8 מוחלפות ב־8:40 וב־17:00
+    days: Object.values((D.set || {}).days || DEF.days) });
   const shiftsOf = (u, m) => Object.entries((D.shifts[m] || {})[u] || {}).map(([id, s]) => ({ id, m, u, ...s })).sort((a, b) => a.in - b.in);
   const absOf = (u, m) => Object.entries((D.abs[m] || {})[u] || {}).map(([d, a]) => ({ d, m, u, ...a })).sort((a, b) => a.d < b.d ? -1 : 1);
   const isOpen = s => !s.out && now() - s.in < MAXOPEN;
@@ -528,7 +529,7 @@ window.App = function (root, N, C) {
       return mw({ [`codes/${p}`]: f.pw.value.trim(), [`projects/${p}/name`]: n, [`projects/${p}/contact`]: f.contact.value.trim() || null, ...renamed(p, n) }, 'נשמר'); },
     asg: f => { const p = f.dataset.v, d0 = at(ymd(now()), '00:00'), w = [...f.querySelectorAll('[name=who]')], P = {}; for (const i of w) { const c = projAt(i.value, now()), t = f.from.value === 'day' || (!projAt(i.value, d0) && !asgOf(i.value).some(a => a.t >= d0)) ? d0 : now(); if (i.checked && c !== p) Object.assign(P, assign(i.value, p, t)); else if (!i.checked && c === p) Object.assign(P, assign(i.value, '', t)); } if (!Object.keys(P).length) return close(); return mw(P, 'השיבוץ נשמר'); },
     empedit: async f => { const n = f.name.value.trim(), u = f.dataset.v; if (!n) return; if (norm(f.pw.value) === norm(D.codes[u] || '')) return mw({ [`employees/${u}/name`]: n }, 'נשמר'); const w = await setCode(f, u, { name: n }); if (w) open('code', w); },
-    sett: async () => { readSet(); const c = S.form, x = { morning: c.morning, evening: c.evening, days: c.days, deduct: c.deduct, needLoc: !!c.needLoc }; if (!x.days.length) return toast('בחרו לפחות יום עבודה אחד'); document.activeElement.blur(); if (await mw({ settings: x }, 'ההגדרות נשמרו')) S.form = null; }
+    sett: async () => { readSet(); const c = S.form, x = { morning: c.morning, evening: c.evening, days: c.days, deduct: c.deduct, needLoc: !!c.needLoc, v: 1 }; if (!x.days.length) return toast('בחרו לפחות יום עבודה אחד'); document.activeElement.blur(); if (await mw({ settings: x }, 'ההגדרות נשמרו')) S.form = null; }
   };
   function projReport() {
     const m = S.month, H = projHours(m), dec = ms => Math.round(ms / HR * 100) / 100, a = [['פרויקט', 'עובדים', 'סה״כ שעות', 'שעות (עשרוני)', 'סה״כ מתחילת הרישום']], b = [['פרויקט', 'עובד', 'סה״כ שעות', 'שעות (עשרוני)']], M = allMonths().map(projHours);

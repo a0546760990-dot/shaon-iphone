@@ -9,13 +9,13 @@
   if (!installed && !inWeb && !ios) {
     // באנדרואיד מתקינים את האפליקציה עצמה
     root.innerHTML = `<main class="nar"><div style="height:4vh"></div><img src="icon-180.png" alt="" width="84" height="84" style="border-radius:19px"><h1 style="font-size:28px;margin:12px 0">שעון נוכחות לאנדרואיד</h1>
-      <div class="card"><p>מורידים את הקובץ, פותחים אותו ומאשרים התקנה. אחר כך כותבים את מספר הטלפון שלכם.</p><a class="lnk" href="shaon-nochehut.apk?v=7" download style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הורדת האפליקציה</a></div>
+      <div class="card"><p>מורידים את הקובץ, פותחים אותו ומאשרים התקנה. אחר כך כותבים את מספר הטלפון שלכם.</p><a class="lnk" href="shaon-nochehut.apk?v=8" download style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הורדת האפליקציה</a></div>
       <div class="card" style="margin-top:12px"><b>ההתקנה נחסמת?</b><p style="margin:6px 0 12px">אפשר לעבוד בלי להתקין. זו אותה אפליקציה, עם סמל על מסך הבית.</p><a class="lnk" href="?web=1" style="border:1px solid var(--ink);border-radius:10px;text-decoration:none">המשך בלי התקנה</a></div></main>`;
   } else if (!installed && !inWeb) {
     // הקוד נשמר רק באפליקציה שבמסך הבית, ולכן קודם מתקינים
     root.innerHTML = `<main class="nar"><div style="height:4vh"></div><img src="icon-180.png" alt="" width="84" height="84" style="border-radius:19px"><h1 style="font-size:28px;margin:12px 0">התקנה באייפון</h1>
       <div class="card" style="margin-bottom:12px"><b>1. אפליקציה במסך הבית</b><p style="margin:6px 0 0">בספארי לוחצים על כפתור השיתוף (ריבוע עם חץ למעלה), בוחרים ״הוספה למסך הבית״ ומאשרים.</p><p style="margin:6px 0 0">יוצאים למסך הבית, פותחים מהסמל החדש וכותבים את מספר הטלפון, או את הסיסמה שקיבלתם.</p></div>
-      <div class="card"><b>2. תזכורות</b><p class="mut">כניסה ב־8:00 ויציאה ב־17:00, בימים א עד ה. בחלון שנפתח בוחרים להוסיף ליומן.</p><a class="lnk" href="reminders.ics" style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הוספת התזכורות ליומן</a></div></main>`;
+      <div class="card"><b>2. תזכורות</b><p class="mut">כניסה ב־8:40 ויציאה ב־17:00, בימים א עד ה. בחלון שנפתח בוחרים להוסיף ליומן.</p><a class="lnk" href="reminders.ics" style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הוספת התזכורות ליומן</a></div></main>`;
   } else {
     const K = 'nochehut.';
     window.Native = {
