@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 24; // זהה למספר ב־version.txt
+  const VER = 25; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:40', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false, showHrs: false, asgDay: true }, CUT = +new Date('2026-12-30T00:00'), FAR = 4102444800000;
@@ -502,7 +502,7 @@ window.App = function (root, N, C) {
   }
   const actives = () => Object.entries(D.emps).filter(([, e]) => e.active).map(([u, e]) => ({ u, ...e })).sort((a, b) => a.name.localeCompare(b.name, 'he'));
   // בפלאפון מוצגות הלשוניות העיקריות, והשאר (lo) תחת ״עוד״
-  const MNAV = [['today', 'ראשי'], ['tasks', 'משימות'], ['projs', 'פרויקטים'], ['sup', 'ציוד'], ['chat', 'צ׳אט'], ['report', 'שעות', 1], ['places', 'מיקומים', 1], ['emps', 'עובדים', 1], ['sett', 'הגדרות', 1]];
+  const MNAV = [['today', 'ראשי'], ['tasks', 'משימות'], ['projs', 'פרויקטים'], ['sup', 'ציוד'], ['chat', 'צ׳אט'], ['report', 'שעות עבודה', 1], ['places', 'מיקומים', 1], ['emps', 'עובדים', 1], ['sett', 'הגדרות', 1]];
   const mMore = () => `<div class="rows">${MNAV.filter(x => x[2]).map(([k, t]) => `<button type="button" class="row" data-a="tab" data-v="${k}">${IC[k]}<b class="g">${t === 'שעות' ? 'שעות וכסף' : t}</b></button>`).join('')}</div>`;
   function mgr() {
     const T = { today: mToday, report: mReport, emps: mEmps, tasks: mTasks, projs: mProjs, places: mPlaces, sett: mSet, sup: mSup, chat: mChat, more: mMore }, nw = inbox().length;
@@ -517,32 +517,39 @@ window.App = function (root, N, C) {
       <div class="desk"><b>שולחן העבודה</b><small>${F.length ? 'לוחצים על עובד ובוחרים לאן לשלוח אותו' : 'כל העובדים משובצים'}</small>${F.length ? `<div class="wks">${F.map(e => wk(e)).join('')}</div>` : ''}${y && y.M.length ? btn('again', `שיבוץ כמו ביום ${dayName(y.d)}, ${dm(y.d)}`, 'sec') : ''}</div>
       <div class="pjs">${L.map(p => { const W = E.filter(e => of(e) === p.id); return `<div class="pj${W.length ? '' : ' no'}"><b>${esc(p.name)}</b><div class="wks">${W.map(e => wk(e, 1)).join('')}${btn('asg', '+ עובד', 'add', p.id)}</div></div>`; }).join('')}</div></section>`;
   }
+  const pan = (c, h, x, body) => `<section class="pan ${c}"><div class="ph"><h2>${h}</h2>${x || ''}</div>${body}</section>`;
+  // גרפים של שעות העבודה, בלשונית ״שעות״
+  function mCharts(tg) {
+    const t = ymd(now()), m = ym(now());
+    // שעות בכל יום, שבועיים אחרונים
+    const ds = []; for (let i = 13; i >= 0; i--) { const d = ymd(at(t, '12:00') - i * 24 * HR); ds.push({ d, h: Object.keys(D.emps).reduce((n, u) => n + shiftsOf(u, d.slice(0, 7)).filter(s => ymd(s.in) === d).reduce((k, s) => k + net(s), 0), 0) }); } const mx = Math.max(HR, ...ds.map(x => x.h)), tot14 = ds.reduce((n, x) => n + x.h, 0);
+    const H = projHours(m), pr = projs().map(p => ({ p, h: add(H[p.id]) })).filter(x => x.h > 0).sort((a, b) => b.h - a.h), pm0 = Math.max(1, ...pr.map(x => x.h));
+    return `${tg}<div class="dash">
+      ${pan('days', 'שעות עבודה בשבועיים האחרונים', `<b class="num">${dur(tot14)}</b>`, `<div class="cols">${ds.map(x => `<div class="${x.d === t ? 'td' : ''}" title="${dm(x.d)}: ${dur(x.h)}"><small class="num">${x.h ? Math.round(x.h / HR * 10) / 10 : ''}</small><u style="height:${Math.round(x.h / mx * 120)}px"></u><span>${dayName(x.d)}<br><span class="num">${+x.d.slice(8)}</span></span></div>`).join('')}</div>`)}
+      ${pan('prj', 'שעות לפי פרויקט, ' + MON[+m.slice(5) - 1], btn('by', 'לכל הפרויקטים', 'link', 'proj'), pr.length ? pr.slice(0, 6).map(({ p, h }) => { const f = S.noPl ? null : fin(p.id, m); return `<button type="button" class="pb" data-a="gomoney" data-v="${p.id}"><span><b>${esc(p.name)}</b><b class="num">${dur(h)}</b></span><span class="tr"><u style="width:${(h / pm0 * 100).toFixed(1)}%"></u></span>${f && (f.inc || f.out) ? `<small>נשאר החודש ${nis(f.net)}</small>` : ''}</button>`; }).join('') : '<p class="mut emp0">עוד לא נרשמו שעות לפרויקטים החודש. משבצים עובדים בלשונית ״פרויקטים״.</p>')}</div>`;
+  }
   function mToday() {
     const t = ymd(now()), E = actives();
     if (!E.length) return `<div class="card"><p>עוד אין עובדים. מוסיפים עובד, ושולחים לו קוד הצטרפות לטלפון.</p>${btn('addemp', 'הוספת עובד')}</div>`;
     const R = E.map(e => { const o = openOf(e.u), L = recent(e.u).filter(s => ymd(s.in) === t || (o && s.id === o.id)), l = L[L.length - 1], a = absOf(e.u, ym(now())).find(x => x.d === t);
       const [r] = o ? o.brkStart ? [1, 'brk', tag('brk', 'בהפסקה')] : [0, 'in', tag('in', 'בעבודה')] : l ? [3, '', tag('', l.out ? 'יצא' : 'חסרה יציאה')] : a ? [4, '', tag('', ABS[a.type])] : [2, '', tag('bad', 'לא נכנס')];
-      return { r, u: e.u, n: e.name, p: projAt(e.u, now()) ? pName(projAt(e.u, now())) : '', w: l ? (o ? 'בעבודה' : l.out ? 'יצא' : 'חסרה יציאה') : a ? ABS[a.type] : 'לא נכנס', ms: L.reduce((n, s) => n + net(s), 0) }; }).sort((a, b) => a.r - b.r);
+      return { r, u: e.u, n: e.name, p: projAt(e.u, now()) ? pName(projAt(e.u, now())) : '', w: l ? (o ? 'בעבודה' : l.out ? 'יצא' : 'חסרה יציאה') : a ? ABS[a.type] : 'לא נכנס', ms: L.reduce((n, s) => n + net(s), 0), o, l, a }; }).sort((a, b) => a.r - b.r);
     const P = E.flatMap(e => Object.keys(D.abs).flatMap(m => absOf(e.u, m)).filter(a => a.status === 'pending').map(a => ({ ...a, name: e.name })));
-    const I = inbox(), m = ym(now()), miss = E.flatMap(e => shiftsOf(e.u, m).filter(s => !s.out && !isOpen(s)).map(s => ({ e, s }))), TL = taskList().filter(x => !x.off), op = TL.filter(x => !tDone(x)), bad = op.filter(x => cntS(x, 'x')), sup = S.noCh ? [] : supList().filter(x => x.s !== 'v'), inN = R.filter(x => x.r < 2).length;
+    const I = inbox(), m = ym(now()), miss = E.flatMap(e => shiftsOf(e.u, m).filter(s => !s.out && !isOpen(s)).map(s => ({ e, s }))), TL = taskList().filter(x => !x.off), op = TL.filter(x => !tDone(x)), bad = op.filter(x => cntS(x, 'x')), sup = S.noCh ? [] : supList().filter(x => x.s !== 'v'), inN = R.filter(x => x.o).length;
     const W = [ // מה שמחכה להחלטה של המנהל
       ...P.map(a => `<div class="row"><span class="g"><b>${esc(a.name)}</b> מבקש ${ABS[a.type]}<br><span class="mut num">${dm(a.d)}</span></span>${btn('absok', 'אישור', 'btn', a.u + '|' + a.d)}${btn('absno', 'דחייה', 'sec dan', a.u + '|' + a.d)}</div>`),
       I.length ? `<button type="button" class="row" data-a="tab" data-v="tasks"><span class="g"><b>${I.length === 1 ? 'פנייה חדשה אחת' : I.length + ' פניות חדשות'}</b><br><span class="mut">${esc(I.slice(0, 2).map(q => q.title).join(', '))}</span></span>${tag('bad', 'לחלוקה')}</button>` : '',
       ...miss.slice(0, 5).map(({ e, s }) => `<button type="button" class="row" data-a="openemp" data-v="${e.u}"><span class="g"><b>${esc(e.name)}</b> לא רשם יציאה<br><span class="mut num">${dm(ymd(s.in))}, כניסה ${hm(s.in)}</span></span>${tag('brk', 'לתיקון')}</button>`),
       ...bad.slice(0, 5).map(x => `<button type="button" class="row" data-a="opentp" data-v="${esc(tProj(x))}"><span class="g"><b>${esc(x.title)}</b><br><span class="mut">${cntS(x, 'x') === 1 ? 'מטלה אחת לא נעשתה' : cntS(x, 'x') + ' מטלות לא נעשו'}</span></span>${tag('bad', '✗')}</button>`)].filter(Boolean);
-    // קורות היום: לכל עובד פס מהכניסה עד היציאה, על ציר שעות אחד
-    const d0 = at(t, '00:00'), segs = E.map(e => ({ e, L: recent(e.u).filter(s => (ymd(s.in) === t || isOpen(s))).map(s => ({ a: Math.max(s.in, d0), b: s.out || (isOpen(s) ? now() : s.in), s })) })), hr = x => (x - d0) / HR, A = segs.flatMap(x => x.L);
-    const h0 = Math.max(0, Math.floor(Math.min(7, ...A.map(x => hr(x.a))))), h1 = Math.min(24, Math.ceil(Math.max(18, hr(now()) + .5, ...A.map(x => hr(x.b))))), pc = h => ((h - h0) / (h1 - h0) * 100).toFixed(2) + '%', tk = []; for (let h = Math.ceil(h0 / 2) * 2; h <= h1; h += 2) tk.push(h);
-    const beam = R.map(x => { const L = segs.find(y => y.e.u === x.u).L; return `<button type="button" class="bm" data-a="openemp" data-v="${x.u}"><span class="who"><b>${esc(x.n)}</b><small>${x.p ? esc(x.p) : x.w}</small></span><span class="trk">${tk.map(h => `<i style="inset-inline-start:${pc(h)}"></i>`).join('')}${L.map(({ a, b, s }) => `<u class="${s.out ? 'dn' : isOpen(s) ? 'on' : 'ms'}" style="inset-inline-start:${pc(hr(a))};width:max(6px,${((b - a) / HR / (h1 - h0) * 100).toFixed(2)}%)"></u>${s.brkStart ? `<u class="bk" style="inset-inline-start:${pc(hr(Math.max(s.brkStart, d0)))};width:max(4px,${((now() - Math.max(s.brkStart, d0)) / HR / (h1 - h0) * 100).toFixed(2)}%)"></u>` : ''}`).join('')}${L.length ? '' : `<em>${x.w}</em>`}${hr(now()) >= h0 ? `<s style="inset-inline-start:${pc(hr(now()))}"></s>` : ''}</span><span class="hrs num">${L.length ? dur(x.ms) : ''}</span></button>`; }).join('');
-    // שעות בכל יום, שבועיים אחרונים
-    const ds = []; for (let i = 13; i >= 0; i--) { const d = ymd(at(t, '12:00') - i * 24 * HR); ds.push({ d, h: Object.keys(D.emps).reduce((n, u) => n + shiftsOf(u, d.slice(0, 7)).filter(s => ymd(s.in) === d).reduce((k, s) => k + net(s), 0), 0) }); } const mx = Math.max(HR, ...ds.map(x => x.h)), tot14 = ds.reduce((n, x) => n + x.h, 0);
-    const H = projHours(m), pr = projs().map(p => ({ p, h: add(H[p.id]) })).filter(x => x.h > 0).sort((a, b) => b.h - a.h), pm0 = Math.max(1, ...pr.map(x => x.h));
-    const pan = (c, h, x, body) => `<section class="pan ${c}"><div class="ph"><h2>${h}</h2>${x || ''}</div>${body}</section>`;
+    // כרטיס לכל עובד, לפי המצב שלו עכשיו
+    const wc = x => { const brk = x.o && x.o.brkStart, c = x.o ? brk ? 'bk' : 'on' : x.l ? x.l.out ? 'dn' : 'ms' : 'no';
+      return `<button type="button" class="wc ${c}" data-a="openemp" data-v="${x.u}"><b>${esc(x.n)}</b><span>${x.o ? brk ? 'בהפסקה מ־' + hm(brk) : 'נכנס ב־' + hm(x.o.in) : x.l ? x.l.out ? 'יצא ב־' + hm(x.l.out) : 'לא רשם יציאה' : x.a ? ABS[x.a.type] : 'עוד לא נכנס'}</span>${x.p ? `<span class="wp">${esc(x.p)}</span>` : ''}${x.o || x.l && x.l.out ? `<strong class="num"${x.o && !brk ? ` data-run="${now() - x.ms}"` : ''}>${x.o && !brk ? durS(x.ms) : dur(x.ms)}</strong>` : ''}</button>`; };
+    const grp = (h, c, L) => L.length ? `<h3 class="gh ${c}"><i></i>${h}<small>${L.length}</small></h3><div class="wcs ${c}">${L.map(wc).join('')}</div>` : '';
+    const field = (inN ? '' : '<p class="mut emp0">אף אחד לא בעבודה כרגע.</p>') + grp('בעבודה', 'on', R.filter(x => x.o && !x.o.brkStart)) + grp('בהפסקה', 'bk', R.filter(x => x.o && x.o.brkStart)) + grp('עוד לא נכנסו', 'no', R.filter(x => !x.o && !x.l && !x.a)) + grp('סיימו היום', 'dn', R.filter(x => !x.o && x.l)) + grp('בחופש או במחלה', 'no', R.filter(x => !x.o && !x.l && x.a));
     return `<div class="top"><p class="now"><b class="num">${inN}</b><span>${inN === 1 ? 'עובד אחד בעבודה עכשיו' : 'עובדים בעבודה עכשיו'}<small>מתוך ${E.length}</small></span></p><div class="bar">${btn('newtask', 'משימה חדשה')}${S.noCh ? '' : btn('tochat', 'הודעה לכולם', 'sec')}${btn('sendnow', 'שליחת סיכום שעות', 'sec')}</div></div>
-      ${alerts()}<div class="dash" data-live="dash">${board()}${pan('day', 'היום בשטח', `<span class="lg"><i class="on"></i>בעבודה<i class="bk"></i>הפסקה<i class="dn"></i>סיים</span>`, `<div class="beams"><div class="ax"><span></span><span class="trk">${tk.map(h => `<i class="num" style="inset-inline-start:${pc(h)}">${p2(h)}:00</i>`).join('')}</span><span></span></div>${beam}</div>`)}
+      <button type="button" class="goh" data-a="gorep">${IC.report}<span><b>שעות עבודה</b><small>לפי עובד, לפי פרויקט וגרפים</small></span></button>
+      ${alerts()}<div class="dash" data-live="dash">${board()}${pan('day', 'מי בשטח עכשיו', '', field)}
       ${pan('wait', 'מחכה לך', W.length ? tag('bad', P.length + I.length + miss.length + bad.length) : '', W.length ? `<div class="rows">${W.join('')}</div>` : '<p class="mut emp0">הכול טופל. אין בקשות, פניות או תיקונים.</p>')}
-      ${pan('days', 'שעות עבודה בשבועיים האחרונים', `<b class="num">${dur(tot14)}</b>`, `<div class="cols">${ds.map(x => `<div class="${x.d === t ? 'td' : ''}" title="${dm(x.d)}: ${dur(x.h)}"><small class="num">${x.h ? Math.round(x.h / HR * 10) / 10 : ''}</small><u style="height:${Math.round(x.h / mx * 120)}px"></u><span>${dayName(x.d)}<br><span class="num">${+x.d.slice(8)}</span></span></div>`).join('')}</div>`)}
-      ${pan('prj', 'שעות לפי פרויקט, ' + MON[+m.slice(5) - 1], btn('gorep', 'לכל הפרויקטים', 'link'), pr.length ? pr.slice(0, 6).map(({ p, h }) => { const f = S.noPl ? null : fin(p.id, m); return `<button type="button" class="pb" data-a="gomoney" data-v="${p.id}"><span><b>${esc(p.name)}</b><b class="num">${dur(h)}</b></span><span class="tr"><u style="width:${(h / pm0 * 100).toFixed(1)}%"></u></span>${f && (f.inc || f.out) ? `<small>נשאר החודש ${nis(f.net)}</small>` : ''}</button>`; }).join('') : '<p class="mut emp0">עוד לא נרשמו שעות לפרויקטים החודש. משבצים עובדים בלשונית ״פרויקטים״.</p>')}
       ${pan('tsk', 'משימות פתוחות', tag('', op.length), op.length ? `<div class="rows">${op.slice(0, 6).map(x => `<button type="button" class="row" data-a="opentp" data-v="${esc(tProj(x))}"><span class="g"><b>${esc(x.title)}</b><br><span class="mut">${esc(x.projName || 'בלי פרויקט')}</span></span>${itemsOf(x).length ? `<b class="num" dir="ltr">${cntS(x, 'v')}/${itemsOf(x).length}</b>` : ''}</button>`).join('')}</div>${op.length > 6 ? btn('tab', 'לכל המשימות', 'link', 'tasks') : ''}` : '<p class="mut emp0">אין משימות פתוחות.</p>')}
       ${S.noCh ? '' : pan('sp', 'ציוד חסר', tag('', sup.length), sup.length ? `<div class="rows">${sup.slice(0, 6).map(x => `<button type="button" class="row" data-a="tab" data-v="sup"><span class="g"><b>${esc(x.t)}</b><br><span class="mut">${x.k === 'low' ? 'חוסר במחסן' : KN[x.k]}${x.cn ? ', ' + esc(x.cn) : ''}</span></span>${x.s === 'x' ? tag('bad', 'אין') : ''}</button>`).join('')}</div>${sup.length > 6 ? btn('tab', 'לכל הרשימה', 'link', 'sup') : ''}` : '<p class="mut emp0">הרשימות ריקות.</p>')}</div>`;
   }
@@ -552,7 +559,7 @@ window.App = function (root, N, C) {
       return `${btn('back', 'חזרה לכל העובדים', 'link')}${monthBar(btn('add', 'הוספת משמרת', 'sec') + btn('absadd', 'הוספת חופש או מחלה', 'sec') + btn('send', 'שליחת סיכום', 'btn', 'e|' + S.emp))}
         <div class="card" style="margin-bottom:12px"><b class="num" style="font-size:30px">${dur(q.ms)}</b> שעות, ${q.days} ימי עבודה<br><span class="mut">חופש ${q.vac}, מחלה ${q.sick}, הפסקות ${dur(q.brk)}</span></div>
         <p class="mut">לחיצה על שורה פותחת אותה לתיקון.</p><div class="rows">${list(shiftsOf(S.emp, S.month), absOf(S.emp, S.month), true)}</div>`; }
-    const tg = `<div class="chips" style="max-width:420px"><button type="button" class="${S.by === 'proj' ? '' : 'on'}" aria-pressed="${S.by !== 'proj'}" data-a="by" data-v="emp">לפי עובד</button><button type="button" class="${S.by === 'proj' ? 'on' : ''}" aria-pressed="${S.by === 'proj'}" data-a="by" data-v="proj">לפי פרויקט</button></div>`;
+    const tb = S.by || 'emp', tg = `<div class="chips" style="max-width:480px">${[['emp', 'לפי עובד'], ['proj', 'לפי פרויקט'], ['gr', 'גרפים']].map(([k, t]) => `<button type="button" class="${tb === k ? 'on' : ''}" aria-pressed="${tb === k}" data-a="by" data-v="${k}">${t}</button>`).join('')}</div>`; if (tb === 'gr') return mCharts(tg);
     if (S.by === 'proj') return mByProj(tg);
     return `${tg}${monthBar(btn('send', 'שליחת סיכום', 'btn', 'a|') + btn('xls', 'אקסל', 'sec'))}<div class="rows">${inMonth().map(e => { const q = sum(e.u, S.month); return `<button type="button" class="row" data-a="openemp" data-v="${e.u}"><span class="g"><b>${esc(e.name)}</b> ${q.miss ? tag('bad', 'חסרה יציאה') : ''}<br><span class="mut">${q.days} ימי עבודה, חופש ${q.vac}, מחלה ${q.sick}</span></span><b class="num" style="font-size:20px">${dur(q.ms)}</b></button>`; }).join('') || '<div class="row mut">אין עובדים.</div>'}</div>`;
   }
@@ -845,7 +852,7 @@ window.App = function (root, N, C) {
     supdel: async v => { const o = D.sup[v]; delete D.sup[v]; paint(); try { await db('PATCH', '', { [`supplies/${v}`]: null }); } catch (e) { D.sup[v] = o; paint(); toast(MSG[e.message] || MSG.srv); } },
     supwa: () => { const L = supList().filter(x => supFit(x, S.cur) && x.s !== 'v'); wa(['buy', 'store', 'low', 'todo'].map(k => [k, L.filter(x => x.k === k)]).filter(([, R]) => R.length).map(([k, R]) => `*${KN[k]}*\n` + R.map(x => '- ' + x.t).join('\n')).join('\n\n')); },
     trip: v => mw({ [`trips/${ses.uid}`]: { k: v, at: SV }, ...note(all(), 's', `${myName()} הולך ${v === 'store' ? 'למחסן' : 'לקניות'}`, 'צריך משהו? כותבים ברשימת הציוד.') }, 'כולם קיבלו הודעה'), tripend: () => mw({ [`trips/${ses.uid}`]: null }),
-    tochat: () => { A.tab('chat'); A.room('g'); }, gorep: () => { S.month = ym(now()); S.tab = 'report'; S.by = 'proj'; S.pj = null; S.emp = null; paint(); window.scrollTo(0, 0); },
+    tochat: () => { A.tab('chat'); A.room('g'); }, gorep: () => { S.month = ym(now()); S.tab = 'report'; S.by = ''; S.pj = null; S.emp = null; paint(); window.scrollTo(0, 0); },
     send: async v => { S.sv = v; S.sm = S.month; S.sf = S.sf || 'img'; S.sdet = S.sdet || false; open('send'); preview(); }, sendnow: () => { S.month = ym(now()); A.send('a|'); },
     sfmt: v => { S.sf = v; paint(); preview(); }, sendto: v => sendTo(v),
     pk: v => { S.pk = v; paint(); }, gomoney: v => { S.tp = null; S.month = ym(now()); S.tab = 'report'; S.by = 'proj'; S.emp = null; A.openpj(v); },
@@ -1027,7 +1034,7 @@ window.App = function (root, N, C) {
   root.addEventListener('invalid', e => { const v = e.target.validity; e.target.setCustomValidity(''); if (!e.target.validity.valid) e.target.setCustomValidity(v.valueMissing ? 'צריך למלא את השדה הזה.' : v.typeMismatch ? 'הכתובת לא נכונה.' : v.rangeUnderflow || v.rangeOverflow || v.badInput ? 'המספר לא מתאים.' : 'הערך לא מתאים.'); }, true);
   for (const k of ['input', 'change']) root.addEventListener(k, e => { if (e.target.setCustomValidity) e.target.setCustomValidity(''); }, true);
   root.addEventListener('submit', e => { e.preventDefault(); F[e.target.dataset.f](e.target, e.submitter && e.submitter.value); });
-  const tick = setInterval(() => { root.querySelectorAll('[data-clock]').forEach(c => { c.textContent = hms(now()); }); const x = root.querySelector('[data-tot]'); if (x && ses) x.textContent = durS(todayMs(ses.uid)); }, 1000);
+  const tick = setInterval(() => { root.querySelectorAll('[data-clock]').forEach(c => { c.textContent = hms(now()); }); root.querySelectorAll('[data-run]').forEach(c => { c.textContent = durS(now() - c.dataset.run); }); const x = root.querySelector('[data-tot]'); if (x && ses) x.textContent = durS(todayMs(ses.uid)); }, 1000);
   setInterval(() => { if (S.scr === 'main' && !document.hidden) draw(); }, 30000);
   setInterval(() => { if (S.scr === 'main' && !document.hidden && out.length) refresh(); }, 20000);
   setInterval(() => { if (S.scr === 'main' && !hid()) { live(); if (S.tab === 'sup' || S.tab === 'chat' || (S.tab === 'today' && ses && ses.role === 'emp') || S.tpl === 'sup' || !es || es.readyState === 2) pull(); } }, 15000);
