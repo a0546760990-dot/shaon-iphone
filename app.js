@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 15; // זהה למספר ב־version.txt
+  const VER = 16; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:40', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -41,9 +41,9 @@ window.App = function (root, N, C) {
       throw E(/TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH/.test(m) ? 'gone' : r.s ? 'srv' : 'net');
     })().finally(() => { tp = null; }));
   }
-  async function db(m, p, b) {
+  async function db(m, p, b, q) {
     for (let i = 0; ; i++) {
-      const t = await token(i > 0), r = await http(m, `${url}/${p}.json?auth=${t}`, b);
+      const t = await token(i > 0), r = await http(m, `${url}/${p}.json?auth=${t}${q || ''}`, b);
       if (r.s === 200) return r.b;
       if (r.s === 401 && !i) continue;
       throw E(r.s === 401 || r.s === 403 ? 'denied' : r.s ? 'srv' : 'net');
@@ -52,7 +52,7 @@ window.App = function (root, N, C) {
   const MSG = { net: 'אין חיבור לאינטרנט. נסו שוב.', srv: 'השרת לא הגיב כראוי. נסו שוב.', denied: 'אין הרשאה לפעולה הזו.', gone: 'הכניסה פגה. צריך להתחבר מחדש.' };
 
   // ---------- מצב ----------
-  function blank() { return { shifts: {}, abs: {}, emps: {}, codes: {}, set: DEF, me: null, tasks: {}, ts: {}, projs: {}, reqs: {}, asg: {}, places: {}, checks: {}, money: {} }; }
+  function blank() { return { shifts: {}, abs: {}, emps: {}, codes: {}, set: DEF, me: null, tasks: {}, ts: {}, projs: {}, reqs: {}, asg: {}, places: {}, checks: {}, money: {}, roster: {}, sup: {}, trips: {}, inbox: {} }; }
   let D = store.get('cache', null) || blank(); D = Object.assign(blank(), D);
   let out = store.get('out', []), S = { scr: 'load', tab: 'today', month: ym(now()), emp: null, err: '', busy: false, dlg: null, online: true };
   const save = () => store.set('cache', D), cfg = () => Object.assign({}, DEF, D.set || {}, (D.set || {}).v ? {} : { morning: DEF.morning, evening: DEF.evening }, { // שעות שנשמרו לפני גרסה 8 מוחלפות ב־8:40 וב־17:00
@@ -161,6 +161,54 @@ window.App = function (root, N, C) {
     return null;
   }
 
+  // ---------- ציוד, צ׳אט והתראות ----------
+  // roster/עובד: {n: שם}. המנהל מעדכן, וכולם קוראים, כדי שעובדים יוכלו לכתוב זה לזה
+  // supplies/id: {k: buy|store|todo, t, by, n, at, to: למי, proj, task, cn: שם לתצוגה, s: v|x, sby, sn, sat}
+  // trips/עובד: {k: buy|store, at}: מי בדרך למחסן או לקניות
+  // chat/g/id ו-dm/חדר/id: {t, by, n, at}. inbox/עובד/id: {at, by, k: s|t|g|d, ref, title, text}. מה שלא נקרא עדיין; נמחק כשנכנסים למסך שלו
+  const KN = { buy: 'לקנות', store: 'מחסן', todo: 'לעשות' }, msgs = {};
+  const rname = u => u === ses.uid ? 'אני' : (D.roster[u] || {}).n || (D.emps[u] || {}).name || 'עובד', myName = () => (D.roster[ses.uid] || {}).n || (D.me || {}).name || 'אביחי';
+  const mates = () => Object.entries(D.roster).filter(([u]) => u !== ses.uid).map(([u, x]) => ({ u, ...x })).sort((a, b) => !!b.m - !!a.m || a.n.localeCompare(b.n, 'he'));
+  const room = u => u === 'g' ? 'chat/g' : 'dm/' + [ses.uid, u].sort().join('_');
+  const box = f => Object.entries(D.inbox).filter(([, x]) => f(x)), unS = () => box(x => x.k === 's').length, unC = u => box(x => u === undefined ? x.k === 'g' || x.k === 'd' : u === 'g' ? x.k === 'g' : x.k === 'd' && x.by === u).length;
+  const trips = k => Object.entries(D.trips).filter(([, x]) => now() - x.at < 8 * HR && (!k || x.k === k)).map(([u, x]) => ({ u, ...x }));
+  // מצלצל אצל כל מי שברשימה, חוץ ממי שכתב
+  const note = (to, k, title, text) => S.noCh ? {} : Object.fromEntries([...new Set(to)].filter(u => u !== ses.uid && D.roster[u]).map(u => [`inbox/${u}/${uidKey()}`, { at: SV, by: ses.uid, k, title: title.slice(0, 80), text: String(text || '').slice(0, 160) }]));
+  const all = () => Object.keys(D.roster);
+  const supList = () => Object.entries(D.sup).map(([id, x]) => ({ id, ...x })).filter(x => x.s !== 'v' || now() - x.sat < 24 * HR).sort((a, b) => (a.s === 'v') - (b.s === 'v') || a.at - b.at);
+  // f: {to, ctx}. ctx: g כללי, p|פרויקט, t|משימה, או ריק: הכול
+  const supFit = (x, f) => (!f.to || x.to === f.to) && (!f.ctx || (f.ctx === 'g' ? !x.task && !x.proj : f.ctx[0] === 't' ? x.task === f.ctx.slice(2) : x.proj === f.ctx.slice(2)));
+  const supCtx = c => { if (!c || c === 'g') return {}; const id = c.slice(2); if (c[0] === 'p') return { proj: id, cn: D.projs[id] ? pName(id) : (D.me || {}).projName || 'פרויקט' };
+    const t = D.tasks[id]; if (!t) return {}; const x = { task: id, cn: solo(t) ? 'משימה אישית' : t.title }; if (t.proj) x.proj = D.projs[t.proj] ? main(t.proj) : t.proj; return x; };
+  const supNew = (k, t, f, quiet) => { const x = { k, t: t.slice(0, 120), by: ses.uid, n: myName(), at: SV, ...supCtx(f.ctx) }; if (f.to) x.to = f.to; const W = trips(k).map(q => q.u);
+    return { [`supplies/${uidKey()}`]: x, ...(quiet ? {} : note(f.to ? [f.to] : W.length ? W : all(), 's', `${myName()}: ${k === 'buy' ? 'לקנות' : k === 'store' ? 'להביא מהמחסן' : 'לעשות'}`, t + (x.cn ? ', ' + x.cn : ''))) }; };
+  // בפתיחת משימה: שורה לכל פריט
+  const supF = () => S.noCh ? '' : `<fieldset><legend>חומר וציוד (לא חובה)</legend><p class="mut" style="margin:0 0 4px">כל פריט בשורה משלו.</p><label>לקנות<textarea name="sbuy" rows="2" maxlength="1500" style="width:100%;font:inherit"></textarea></label><label>מחסן<textarea name="sstore" rows="2" maxlength="1500" style="width:100%;font:inherit"></textarea></label></fieldset>`;
+  const taskExtra = (f, id, t) => { if (S.noCh) return {}; const P = {}, old = D.tasks[id]; D.tasks[id] = t; for (const k of ['buy', 'store']) for (const l of (f['s' + k] ? f['s' + k].value : '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 40)) Object.assign(P, supNew(k, l, { ctx: 't|' + id }, true)); if (old) D.tasks[id] = old; else delete D.tasks[id];
+    return { ...P, ...note(t.scope === 'all' ? actives().map(e => e.u) : t.who ? Object.keys(t.who) : [t.scope], 't', 'משימה חדשה: ' + t.title, t.projName || '') }; };
+  let ac = null; addEventListener('pointerdown', () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) { } }, true);
+  function beep() { try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); if (!ac) return; for (let i = 0; i < 3; i++) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * .25; o.frequency.value = 1760; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.5, t + .01); g.gain.setValueAtTime(.5, t + .13); g.gain.exponentialRampToValueAtTime(.0001, t + .15); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .16); } } catch (e) { } }
+  async function getChat() {
+    let no = false; const g = k => db('GET', k).then(v => v || {}, e => { if (e.message !== 'denied') throw e; no = true; return {}; });
+    const [a, b, c, d] = await Promise.all([g('roster'), g('supplies'), g('trips'), g('inbox/' + ses.uid)]); S.noCh = no; D.roster = a; D.sup = b; D.trips = c; D.inbox = d; if (no) return;
+    const last = store.get('lastN', 0), N0 = Object.values(d).filter(x => x.at > last).sort((x, y) => x.at - y.at); if (N0.length) store.set('lastN', N0[N0.length - 1].at);
+    const see = x => (x.k === 'g' || x.k === 'd') && !document.hidden && !S.dlg && S.tab === 'chat' && !S.rl && S.room === (x.k === 'g' ? 'g' : x.by), F = last ? N0.filter(x => !see(x)) : [];
+    if (!last) store.set('lastN', N0.length ? N0[N0.length - 1].at : 1);
+    if (F.length) { const big = F.length > 3, x = F[F.length - 1];
+      if (N.note) (big ? [{ at: x.at, title: `יש לך ${F.length} הודעות חדשות`, text: '' }] : F).forEach(q => N.note(JSON.stringify({ at: q.at, title: q.title, text: q.text || '' })));
+      else { beep(); setTimeout(() => toast(big ? `יש לך ${F.length} הודעות חדשות` : F.map(q => q.title + (q.text ? ': ' + q.text : '')).join(' | ')), 50); } }
+    if (S.tab === 'chat' && S.room) await getMsgs(S.room);
+    return !!last && N0.some(x => x.k === 't');
+  }
+  const getMsgs = u => db('GET', room(u), undefined, '&orderBy=%22%24key%22&limitToLast=100').then(v => { msgs[u] = v || {}; });
+  let pl = null; const pull = () => !ses || !ses.role || ses.role === 'proj' || document.hidden ? Promise.resolve() : pl || (pl = getChat().then(t => { S.online = true; save(); draw(); if (t) refresh(); }, () => { }).finally(() => { pl = null; }));
+  let es = null, esT = ''; async function live() { // חיבור פתוח בזמן שהאפליקציה על המסך
+    if (!ses || !ses.role || ses.role === 'proj' || S.noCh || document.hidden || !window.EventSource) { if (es) es.close(); es = null; return; }
+    let t; try { t = await token(); } catch (e) { return; } if (es && es.readyState !== 2 && esT === t) return; if (es) es.close(); esT = t;
+    es = new EventSource(`${url}/inbox/${ses.uid}.json?auth=${t}`); let first = true; const f = () => { if (first) { first = false; return; } pull(); }; es.addEventListener('put', f); es.addEventListener('patch', f); for (const k of ['cancel', 'auth_revoked']) es.addEventListener(k, () => { if (es) es.close(); es = null; });
+  }
+  document.addEventListener('visibilitychange', live);
+
   // ---------- טעינה ----------
   async function loadMonth(m) {
     const suf = ses.role === 'emp' ? '/' + ses.uid : '';
@@ -178,9 +226,14 @@ window.App = function (root, N, C) {
       if (off !== !!t.off) P[`tasks/${t.id}/off`] = off || null;
       const q = t.req && itemsOf(t).length && !S.noPl && (D.reqs[rp(t)] || {})[t.req]; if (q && allV(t) !== !!q.done) P[`requests/${rp(t)}/${t.req}/done`] = allV(t) ? SV : null;
     }
+    if (!S.noCh) {
+      const R = { [ses.uid]: { n: 'אביחי', m: true }, ...Object.fromEntries(E.map(e => [e.u, { n: e.name }])) }, kr = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k].n]));
+      if (kr(R) !== kr(D.roster)) { P.roster = R; D.roster = R; }
+      for (const [k, x] of Object.entries(D.sup)) if (x.s === 'v' && now() - x.sat > 14 * 24 * HR) P[`supplies/${k}`] = null;
+    }
     if (!Object.keys(P).length) return;
     await db('PATCH', '', P);
-    for (const k in P) { if (k[0] === 'r') { const [, a, b] = k.split('/'); if (P[k]) D.reqs[a][b].done = now(); else delete D.reqs[a][b].done; continue; } const [, id, f] = k.split('/'); if (P[k] === null) delete D.tasks[id][f]; else D.tasks[id][f] = P[k]; }
+    for (const k in P) { if (k === 'roster') continue; if (k[0] === 's') { delete D.sup[k.split('/')[1]]; continue; } if (k[0] === 'r') { const [, a, b] = k.split('/'); if (P[k]) D.reqs[a][b].done = now(); else delete D.reqs[a][b].done; continue; } const [, id, f] = k.split('/'); if (P[k] === null) delete D.tasks[id][f]; else D.tasks[id][f] = P[k]; }
   }
   // המאגר דורש כלל אחד חדש ב־Firebase. עד שיעודכן, שאר האפליקציה עובדת כרגיל
   const getPlaces = async () => { let no = false; const g = k => db('GET', k).then(v => v || {}, e => { if (e.message !== 'denied') throw e; no = true; return {}; });
@@ -203,11 +256,11 @@ window.App = function (root, N, C) {
         await flush();
         const [me, st, tk, ts] = await Promise.all([db('GET', 'employees/' + ses.uid), db('GET', 'settings'), opt('tasks'), opt('taskState/' + ses.uid)]);
         if (!me || !me.active) return logout('החשבון הושבת על ידי המנהל.');
-        D.me = me; D.set = st || DEF; D.tasks = Object.fromEntries(Object.entries(tk || {}).filter(([, t]) => forU(t, ses.uid))); D.ts = { [ses.uid]: ts || {} }; await getPlaces();
+        D.me = me; D.set = st || DEF; D.tasks = Object.fromEntries(Object.entries(tk || {}).filter(([, t]) => forU(t, ses.uid))); D.ts = { [ses.uid]: ts || {} }; await getPlaces(); await getChat();
       } else {
         const [em, st, co, tk, ts] = await Promise.all([db('GET', 'employees'), db('GET', 'settings'), db('GET', 'codes'), db('GET', 'tasks'), db('GET', 'taskState')]);
         S.rules = false; const [pj, rq, ag] = await Promise.all([opt('projects'), opt('requests'), opt('assign')]); D.projs = pj || {}; D.reqs = rq || {}; D.asg = ag || {};
-        D.emps = em || {}; D.set = st || DEF; D.codes = co || {}; D.tasks = tk || {}; D.ts = ts || {}; await getPlaces(); await heal();
+        D.emps = em || {}; D.set = st || DEF; D.codes = co || {}; D.tasks = tk || {}; D.ts = ts || {}; await getPlaces(); await getChat(); await heal();
       }
       await Promise.all([...new Set([c, addM(c, -1), S.month])].map(loadMonth));
       S.online = true; save();
@@ -216,7 +269,7 @@ window.App = function (root, N, C) {
       if (e.message === 'denied' && ses.role !== 'mgr') return logout('החשבון הושבת על ידי המנהל.');
       S.online = false;
     }
-    sync(); draw();
+    sync(); draw(); live();
   }
   let fl = null;
   function flush() {
@@ -250,11 +303,13 @@ window.App = function (root, N, C) {
       const c = cfg(), o = openOf(ses.uid), L = recent(ses.uid), l = L[L.length - 1], off = [];
       for (const m in D.abs) for (const a of absOf(ses.uid, m)) off.push(a.d);
       N.reminders(JSON.stringify({ morning: c.morning, evening: c.evening, days: c.days, openIn: o ? o.in : 0, lastIn: l ? l.in : 0, off }));
+      if (N.live) N.live(o && !S.noCh ? JSON.stringify({ url, key, rt: ses.rt, uid: ses.uid, openIn: o.in }) : '');
     } else if (ses.role === 'mgr') {
       N.manager(JSON.stringify({ url, key, rt: ses.rt, names: Object.fromEntries([...Object.entries(D.emps).map(([u, e]) => [u, e.name]), ...Object.keys(D.projs).map(p => [p, pName(p)])]) }));
+      if (N.live) N.live(S.noCh ? '' : JSON.stringify({ url, key, rt: ses.rt, uid: ses.uid }));
     }
   }
-  function logout(msg) { ses = null; tok = null; out = []; D = blank(); store.set('ses', null); store.set('out', []); save(); N.signedOut(); S = { scr: 'who', tab: 'today', month: ym(now()), err: msg || '', online: true }; draw(); }
+  function logout(msg) { ses = null; tok = null; out = []; D = blank(); if (es) es.close(); es = null; store.set('lastN', 0); store.set('ses', null); store.set('out', []); save(); N.signedOut(); S = { scr: 'who', tab: 'today', month: ym(now()), err: msg || '', online: true }; draw(); }
   async function enter() {
     const m = await db('GET', 'meta/manager');
     if (m === ses.uid) ses.role = 'mgr';
@@ -300,7 +355,7 @@ window.App = function (root, N, C) {
       <form class="card" data-f="mlog"><label>אימייל<input name="email" type="email" dir="ltr" required></label><label>סיסמה (6 תווים לפחות)<input name="pw" type="password" dir="ltr" minlength="6" required></label>
       <div class="err" role="alert">${esc(S.err)}</div><button class="btn full" value="in"${S.busy ? ' disabled' : ''}>כניסה</button>${C.mode === 'mgr' ? '' : `<div style="height:8px"></div><button class="sec full" value="new"${S.busy ? ' disabled' : ''}>הגדרת מנהל חדש</button>`}</form>
       <p style="text-align:center;margin-top:12px">${btn('forgot', 'שכחתי סיסמה', 'link')}${C.mode === 'mgr' ? '' : ' ' + btn('go', 'חזרה', 'link', 'who')}</p></main>`; }
-  const EMPNAV = () => `<nav>${[['today', 'שעון ומשימות'], ['places', 'מיקומים']].map(([k, t]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}</button>`).join('')}</nav>`;
+  const EMPNAV = () => `<nav>${[['today', 'שעון ומשימות'], ['sup', 'ציוד', unS()], ['chat', 'צ׳אט', unC()], ['places', 'מיקומים']].map(([k, t, n]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}${n ? ` <span class="dot">${n}</span>` : ''}</button>`).join('')}</nav>`;
   const placeBar = x => `<div class="bar" style="margin:8px 0">${go(x, oldApk ? 'ניווט' : 'ניווט בוויז', 'btn')}${sendBtns(x)}</div>`;
   function mPlaces() {
     const L = places();
@@ -312,7 +367,40 @@ window.App = function (root, N, C) {
       <div class="pls">${L.map(card).join('') || '<div class="card mut">עוד אין מיקומים. מוסיפים מקום פעם אחת, ומאז כולם יכולים לנווט אליו ולשלוח אותו, למשל לנהג משאית.</div>'}</div><p class="mut" id="nopl" hidden>לא נמצא מיקום כזה.</p>`;
   }
   function filterPl() { const i = root.querySelector('[name=q]'); if (!i) return; S.q = i.value; const w = S.q.trim().toLowerCase().split(/\s+/); let n = 0; root.querySelectorAll('.pl').forEach(e => { const y = w.every(k => e.dataset.find.includes(k)); e.hidden = !y; if (y) n++; }); root.querySelector('#nopl').hidden = n > 0; }
+  // ---------- מסכי ציוד וצ׳אט ----------
+  const NOCH = () => `<div class="note">${ses.role === 'mgr' ? 'כדי לפתוח את הציוד ואת הצ׳אט צריך לעדכן פעם אחת את הכללים במאגר הנתונים. שאר האפליקציה עובדת כרגיל.' : 'הציוד והצ׳אט עוד לא נפתחו. המנהל צריך להפעיל אותם.'}</div>`;
+  const draft = {}, tm = t => (ymd(t) === ymd(now()) ? '' : dm(ymd(t)) + ' ') + hm(t);
+  function supRow(x, f) { const b = (v, g, l) => `<button type="button" class="sq ${x.s === v ? v : ''}" aria-pressed="${x.s === v}" aria-label="${l}: ${esc(x.t)}" data-a="supchk" data-v="${x.id}|${v}">${g}</button>`;
+    const I = [x.by === ses.uid ? 'כתבתי' : 'כתב: ' + esc(x.n || ''), !f.to && x.to ? 'ל' + esc(x.to === ses.uid ? 'י' : rname(x.to)) : '', x.cn && !f.ctx ? esc(x.cn) : '', x.s === 'v' ? 'בוצע' + (x.sn ? ', ' + esc(x.sn) : '') : x.s === 'x' ? 'אין' + (x.sn ? ', ' + esc(x.sn) : '') : ''].filter(Boolean).join(' · ');
+    return `<div class="it ${x.s || ''}">${b('v', '✓', 'בוצע')}${b('x', '✗', 'אין')}<span class="g">${esc(x.t)}<small>${I}</small></span>${ses.role === 'mgr' || x.by === ses.uid ? `<button type="button" class="link del" data-a="supdel" data-v="${x.id}" aria-label="מחיקת ${esc(x.t)}">✕</button>` : ''}</div>`; }
+  function supV(f) {
+    if (S.noCh) return NOCH(); S.cur = f; const L = supList().filter(x => supFit(x, f)), K = f.to ? ['buy', 'store', 'todo'] : ['buy', 'store'], pend = L.filter(x => x.s !== 'v').length;
+    return `<div class="sups">${K.map(k => { const R = L.filter(x => x.k === k); return `<section class="card tk"><h3>${KN[k]}</h3><div data-live="${k}">${R.length ? `<div class="cl">${R.map(x => supRow(x, f)).join('')}</div>` : '<p class="mut" style="margin:6px 0 10px">הרשימה ריקה.</p>'}</div>
+      <form data-f="sup" data-v="${k}" class="say"><input name="t" maxlength="120" autocomplete="off" data-draft="sup-${k}" value="${esc(draft['sup-' + k] || '')}" placeholder="${k === 'todo' ? 'מה לעשות?' : 'מה צריך?'}" aria-label="הוספה: ${KN[k]}"><button class="btn">הוספה</button></form></section>`; }).join('')}</div>${pend ? `<p>${btn('supwa', 'שליחת הרשימה בוואטסאפ', 'link')}</p>` : ''}`;
+  }
+  // בתוך העמוד של ציוד אפשר לבחור למי ולמה הרשימה שייכת
+  function mSup() {
+    if (S.noCh) return NOCH(); const my = trips().find(t => t.u === ses.uid), O = trips().filter(t => t.u !== ses.uid), T = ses.role === 'mgr' ? taskList().filter(t => !tDone(t) && !t.off) : myTasks().filter(t => itemsOf(t).length ? !allV(t) : !tst(ses.uid, t.id).done), P = ses.role === 'mgr' ? projs().map(p => [p.id, p.name]) : D.me && D.me.proj ? [[D.me.proj, D.me.projName || 'הפרויקט שלי']] : [], c = S.sctx || '';
+    if (c[0] === 't' && !T.some(t => t.id === c.slice(2)) && D.tasks[c.slice(2)]) T.push({ id: c.slice(2), ...D.tasks[c.slice(2)] });
+    const op = (v, t) => `<option value="${esc(v)}"${v === c ? ' selected' : ''}>${esc(t)}</option>`;
+    return `<div data-live="trip">${O.map(t => `<div class="note"><b>${esc(rname(t.u))}</b> ${t.k === 'store' ? 'במחסן' : 'בקניות'} מ־${hm(t.at)}. מה שתוסיפו עכשיו יצפצף אצלו.</div>`).join('')}</div>
+      <div class="bar">${my ? btn('tripend', my.k === 'store' ? 'חזרתי מהמחסן' : 'חזרתי מהקניות') : btn('trip', 'אני הולך למחסן', 'sec', 'store') + btn('trip', 'אני הולך לקניות', 'sec', 'buy')}</div>
+      <div class="two"><label>שייך ל<select data-c="sctx">${op('', 'הכול')}${op('g', 'כללי')}${P.map(([i, n]) => op('p|' + i, n)).join('')}${T.map(t => op('t|' + t.id, 'משימה: ' + t.title)).join('')}</select></label><label>למי<select data-c="sto"><option value="">כולם</option>${[{ u: ses.uid, n: 'אני' }, ...mates()].map(m => `<option value="${m.u}"${S.sto === m.u ? ' selected' : ''}>${esc(m.n)}</option>`).join('')}</select></label></div>
+      ${supV({ to: S.sto || '', ctx: c })}`;
+  }
+  function mChat() {
+    if (S.noCh) return NOCH(); const u = S.room;
+    if (!u) return `<div class="rows">${[{ u: 'g', n: 'צ׳אט כללי' }, ...mates()].map(m => { const n = unC(m.u), t = trips().find(x => x.u === m.u); return `<button type="button" class="row" data-a="room" data-v="${m.u}"><span class="g"><b>${esc(m.n)}</b><br><span class="mut">${m.u === 'g' ? 'כל העובדים והמנהל' : t ? (t.k === 'store' ? 'במחסן עכשיו' : 'בקניות עכשיו') : m.m ? 'המנהל' : 'הודעה פרטית ורשימה'}</span></span>${n ? `<span class="dot">${n}</span>` : ''}</button>`; }).join('')}</div>`;
+    const tabs = u === 'g' ? '' : `<div class="chips">${[['', 'צ׳אט פרטי'], ['1', 'רשימה ל' + rname(u)]].map(([v, t]) => `<button type="button" class="${(S.rl || '') === v ? 'on' : ''}" aria-pressed="${(S.rl || '') === v}" data-a="rl" data-v="${v}">${esc(t)}</button>`).join('')}</div>`;
+    if (S.rl && u !== 'g') return btn('rooms', 'חזרה לכל הצ׳אטים', 'link') + tabs + supV({ to: u, ctx: '' });
+    const M = msgs[u] ? Object.entries(msgs[u]).sort((a, b) => a[0] < b[0] ? -1 : 1) : null;
+    return `${btn('rooms', 'חזרה לכל הצ׳אטים', 'link')}${tabs}<div class="msgs" data-live="msgs" aria-live="polite">${M ? M.map(([, m]) => `<div class="msg ${m.by === ses.uid ? 'me' : ''}">${u === 'g' && m.by !== ses.uid ? `<b>${esc(m.n || '')}</b>` : ''}<span>${esc(m.t)}</span><small>${tm(m.at)}</small></div>`).join('') || `<p class="mut">עוד אין הודעות.${u === 'g' ? '' : ' רק שניכם רואים את הצ׳אט הזה.'}</p>` : '<p class="mut">טוען…</p>'}</div>
+      <form data-f="msg" class="say bot"><input name="t" maxlength="1000" autocomplete="off" enterkeyhint="send" data-draft="msg-${u}" value="${esc(draft['msg-' + u] || '')}" placeholder="הודעה" aria-label="הודעה"><button class="btn">שליחה</button></form>`;
+  }
+  const chatT = () => S.room ? (S.room === 'g' ? 'צ׳אט כללי' : esc(rname(S.room))) : 'צ׳אט';
+  const supBtn = t => { if (S.noCh) return ''; const n = supList().filter(x => x.task === t.id && x.s !== 'v').length; return btn('supt', 'ציוד' + (n ? ' (' + n + ')' : ''), 'sec', 't|' + t.id); };
   function emp() {
+    if (S.tab === 'sup' || S.tab === 'chat') return `<header><div>${BR}<h1 style="margin-top:6px">${S.tab === 'sup' ? 'חומר וציוד' : chatT()}</h1></div></header><main>${S.online ? '' : '<div class="note">אין חיבור כרגע.</div>'}${S.tab === 'sup' ? mSup() : mChat()}</main>${EMPNAV()}`;
     if (S.tab === 'places') return `<header><div>${BR}<h1 style="margin-top:6px">מיקומים</h1></div></header><main>${S.online ? '' : '<div class="note">אין חיבור כרגע. מוצגים המיקומים האחרונים שנשמרו.</div>'}${mPlaces()}</main>${EMPNAV()}`;
     const u = ses.uid, o = openOf(u), c = ym(now()), t = ymd(now());
     const miss = recent(u).filter(s => !s.out && !isOpen(s)).pop(), L = shiftsOf(u, S.month), A = absOf(u, S.month), q = sum(u, S.month);
@@ -346,15 +434,18 @@ window.App = function (root, N, C) {
   function taskView() {
     const L = myTasks(), u = ses.uid, dn = t => itemsOf(t).length ? allV(t) : !!tst(u, t.id).done, o = L.filter(t => !dn(t)), d = L.filter(dn).slice(0, 5);
     const row = t => { const st = tst(u, t.id), nw = !st.seen, W = Object.entries(t.names || {}).filter(([k]) => k !== u).map(([, n]) => n);
-      return `<div class="card tk"><h3>${esc(t.title)} ${nw ? tag('bad', 'חדש') : ''} ${t.scope === 'all' ? tag('', 'לכולם') : solo(t) ? tag('brk', 'אישית') : tag('', 'משותפת')}</h3>${solo(t) ? '<p class="mut" style="margin:4px 0">רק לך. שאר העובדים לא רואים אותה.</p>' : W.length ? `<p class="with"><b>איתך במשימה:</b> ${W.map(n => tag('', esc(n))).join(' ')}</p>` : ''}${t.projName ? `<p style="margin:4px 0"><b>${esc(t.projName)}</b>${t.place ? ', ' + esc(t.place) : ''}</p>` : t.place ? `<p style="margin:4px 0"><b>איפה:</b> ${esc(t.place)}</p>` : ''}${t.srcName ? `<p class="mut" style="margin:4px 0">דווח מ${esc(t.srcName)}</p>` : ''}${t.note ? `<p style="margin:4px 0">${esc(t.note)}</p>` : ''}${taskPlace(t) ? `<p style="margin:6px 0 0"><b>מיקום:</b> ${esc(taskPlace(t).name)}${taskPlace(t).note ? ', ' + esc(taskPlace(t).note) : ''}</p>${placeBar(taskPlace(t))}` : ''}${t.due ? `<p class="mut" style="margin:4px 0">להשלים עד ${dm(ymd(t.due))}</p>` : ''}${checklist(t)}${itemsOf(t).length ? (allV(t) ? tag('ok', 'הכול נעשה') : prog(t)) : st.done ? `<p class="mut" style="margin:4px 0">בוצע ב־${dm(ymd(st.done))} ${hm(st.done)}</p>${btn('taskundo', 'ביטול סימון', 'link', t.id)}` : btn('taskdone', 'סימון כבוצע', 'btn full', t.id)}</div>`; };
+      return `<div class="card tk"><h3>${esc(t.title)} ${nw ? tag('bad', 'חדש') : ''} ${t.scope === 'all' ? tag('', 'לכולם') : solo(t) ? tag('brk', 'אישית') : tag('', 'משותפת')}</h3>${solo(t) ? '<p class="mut" style="margin:4px 0">רק לך. שאר העובדים לא רואים אותה.</p>' : W.length ? `<p class="with"><b>איתך במשימה:</b> ${W.map(n => tag('', esc(n))).join(' ')}</p>` : ''}${t.projName ? `<p style="margin:4px 0"><b>${esc(t.projName)}</b>${t.place ? ', ' + esc(t.place) : ''}</p>` : t.place ? `<p style="margin:4px 0"><b>איפה:</b> ${esc(t.place)}</p>` : ''}${t.srcName ? `<p class="mut" style="margin:4px 0">דווח מ${esc(t.srcName)}</p>` : ''}${t.note ? `<p style="margin:4px 0">${esc(t.note)}</p>` : ''}${taskPlace(t) ? `<p style="margin:6px 0 0"><b>מיקום:</b> ${esc(taskPlace(t).name)}${taskPlace(t).note ? ', ' + esc(taskPlace(t).note) : ''}</p>${placeBar(taskPlace(t))}` : ''}${t.due ? `<p class="mut" style="margin:4px 0">להשלים עד ${dm(ymd(t.due))}</p>` : ''}${checklist(t)}${supBtn(t) ? `<p style="margin:8px 0">${supBtn(t)}</p>` : ''}${itemsOf(t).length ? (allV(t) ? tag('ok', 'הכול נעשה') : prog(t)) : st.done ? `<p class="mut" style="margin:4px 0">בוצע ב־${dm(ymd(st.done))} ${hm(st.done)}</p>${btn('taskundo', 'ביטול סימון', 'link', t.id)}` : btn('taskdone', 'סימון כבוצע', 'btn full', t.id)}</div>`; };
     return `<h2>משימות ${o.length ? tag('bad', o.length + ' פתוחות') : ''}</h2>${L.length ? o.map(row).join('') + (d.length ? `<p class="mut">בוצעו לאחרונה</p>` + d.map(row).join('') : '') : '<div class="card mut">אין משימות כרגע.</div>'}`;
   }
   const actives = () => Object.entries(D.emps).filter(([, e]) => e.active).map(([u, e]) => ({ u, ...e })).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  // בפלאפון מוצגות הלשוניות העיקריות, והשאר (lo) תחת ״עוד״
+  const MNAV = [['today', 'היום'], ['tasks', 'משימות'], ['projs', 'פרויקטים'], ['sup', 'ציוד'], ['chat', 'צ׳אט'], ['report', 'שעות', 1], ['places', 'מיקומים', 1], ['emps', 'עובדים', 1], ['sett', 'הגדרות', 1]];
+  const mMore = () => `<div class="rows">${MNAV.filter(x => x[2]).map(([k, t]) => `<button type="button" class="row" data-a="tab" data-v="${k}"><b class="g">${t === 'שעות' ? 'שעות וכסף' : t}</b></button>`).join('')}</div>`;
   function mgr() {
-    const T = { today: mToday, report: mReport, emps: mEmps, tasks: mTasks, projs: mProjs, places: mPlaces, sett: mSet }, nw = inbox().length;
-    return `<header><div>${BR}<h1 style="margin-top:6px">${{ today: 'היום, יום ' + dayName(ymd(now())) + ' ' + dm(ymd(now())), report: S.emp ? esc((D.emps[S.emp] || {}).name) : S.pj != null ? esc(pName(S.pj)) : 'שעות החודש', emps: 'עובדים', tasks: S.tp != null ? esc(S.tp ? pName(S.tp) : 'משימות כלליות') : 'משימות', projs: 'פרויקטים', places: 'מיקומים', sett: 'הגדרות' }[S.tab]}</h1></div><span class="num" style="font-weight:700;font-size:20px" data-clock>${hms(now())}</span></header>
+    const T = { today: mToday, report: mReport, emps: mEmps, tasks: mTasks, projs: mProjs, places: mPlaces, sett: mSet, sup: mSup, chat: mChat, more: mMore }, nw = inbox().length;
+    return `<header><div>${BR}<h1 style="margin-top:6px">${{ today: 'היום, יום ' + dayName(ymd(now())) + ' ' + dm(ymd(now())), report: S.emp ? esc((D.emps[S.emp] || {}).name) : S.pj != null ? esc(pName(S.pj)) : 'שעות החודש', emps: 'עובדים', tasks: S.tp != null ? esc(S.tp ? pName(S.tp) : 'משימות כלליות') : 'משימות', projs: 'פרויקטים', places: 'מיקומים', sett: 'הגדרות', sup: 'חומר וציוד', chat: chatT(), more: 'עוד' }[S.tab]}</h1></div><span class="num" style="font-weight:700;font-size:20px" data-clock>${hms(now())}</span></header>
       <main>${S.online ? '' : `<div class="note">אין חיבור כרגע. מוצגים הנתונים האחרונים שנשמרו.</div>`}${S.rules ? '<div class="note">כדי להשתמש בפרויקטים צריך לעדכן פעם אחת את הכללים במאגר הנתונים. שאר האפליקציה עובדת כרגיל.</div>' : ''}${T[S.tab]()}</main>
-      <nav>${[['today', 'היום'], ['report', 'שעות'], ['tasks', 'משימות'], ['projs', 'פרויקטים'], ['places', 'מיקומים'], ['emps', 'עובדים'], ['sett', 'הגדרות']].map(([k, t]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}${k === 'tasks' && nw ? ` <span class="dot">${nw}</span>` : ''}</button>`).join('')}</nav>`;
+      <nav>${MNAV.map(([k, t, lo]) => { const n = k === 'tasks' ? nw : k === 'sup' ? unS() : k === 'chat' ? unC() : 0; return `<button type="button" class="${S.tab === k ? 'on' : ''}${lo ? ' lo' : ''}" data-a="tab" data-v="${k}">${t}${n ? ` <span class="dot">${n}</span>` : ''}</button>`; }).join('')}<button type="button" class="mo ${S.tab === 'more' || (MNAV.find(x => x[0] === S.tab) || [])[2] ? 'on' : ''}" data-a="tab" data-v="more">עוד</button></nav>`;
   }
   function mToday() {
     const t = ymd(now()), E = actives();
@@ -388,7 +479,7 @@ window.App = function (root, N, C) {
       <p class="mut" style="margin-top:12px">סה״כ בכל הפרויקטים: <b class="num">${dur(Object.values(H).reduce((n, x) => n + add(x), 0))}</b>. משמרת פתוחה נכנסת לסיכום אחרי יציאה.</p>`;
   }
   // לשוניות בתוך פרויקט או מוסד
-  const ptabs = (p, on) => p ? `<div class="chips">${[['opentp', isInst(p) ? 'פניות' : 'משימות'], ['oploc', 'מיקום'], ...(isInst(p) ? [] : [['gomoney', 'שעות וכסף']])].map(([a, t]) => `<button type="button" class="${a === on ? 'on' : ''}" aria-pressed="${a === on}" data-a="${a}" data-v="${p}">${t}</button>`).join('')}</div>` : '';
+  const ptabs = (p, on) => p ? `<div class="chips">${[['opentp', isInst(p) ? 'פניות' : 'משימות'], ['oploc', 'מיקום'], ...(isInst(p) ? [] : [['opsup', 'ציוד'], ['gomoney', 'שעות וכסף']])].map(([a, t]) => `<button type="button" class="${a === on ? 'on' : ''}" aria-pressed="${a === on}" data-a="${a}" data-v="${p}">${t}</button>`).join('')}</div>` : '';
   function mLoc(p) {
     if (S.noPl) return mPlaces();
     return [{ id: p, name: D.projs[p].name }, ...subs(p)].map(x => { const l = placeOf(x.id);
@@ -433,12 +524,13 @@ window.App = function (root, N, C) {
   const taskCard = t => { const E = actives(); const R = E.filter(e => forU(t, e.u)), seen = R.filter(e => tst(e.u, t.id).seen).length, done = R.filter(e => tst(e.u, t.id).done).length;
       return `<div class="card tk"><h3>${esc(t.title)} ${t.scope === 'all' ? tag('', 'כללית') : solo(t) ? tag('', 'אישית') : tag('', 'משותפת')}${t.projName ? tag('brk', esc(t.projName)) : ''} ${prog(t)}</h3>${t.srcName ? `<p class="mut" style="margin:4px 0">דווח מ${esc(t.srcName)}</p>` : ''}${t.place ? `<p style="margin:4px 0"><b>איפה:</b> ${esc(t.place)}</p>` : ''}${t.note ? `<p style="margin:4px 0">${esc(t.note)}</p>` : ''}<p class="mut" style="margin:4px 0">נוצרה ${dm(ymd(t.created || now()))}${t.due ? ', עד ' + dm(ymd(t.due)) : ''} · ראו ${seen} מתוך ${R.length}${itemsOf(t).length ? '' : ` · בוצע ${done} מתוך ${R.length}`}</p>${checklist(t)}
         <div class="ch">${R.map(e => { const s = itemsOf(t).length ? { seen: tst(e.u, t.id).seen } : tst(e.u, t.id); return `<span class="tag ${s.done ? 'in' : s.seen ? 'brk' : 'bad'}">${esc(e.name)}: ${s.done ? 'בוצע' : s.seen ? 'ראה' : 'לא ראה'}</span>`; }).join('') || '<span class="mut">אין עובדים פעילים.</span>'}</div>
-        ${taskPlace(t) ? `<p style="margin:8px 0 0"><b>מיקום:</b> ${esc(taskPlace(t).name)}</p>` : ''}<div style="margin-top:8px">${locBtn('t|' + t.id, taskPlace(t))} ${btn('taskedit', 'עריכה', 'sec', t.id)} ${btn('taskdel', 'מחיקה', 'link dan', t.id)}</div></div>`; };
+        ${taskPlace(t) ? `<p style="margin:8px 0 0"><b>מיקום:</b> ${esc(taskPlace(t).name)}</p>` : ''}<div style="margin-top:8px">${supBtn(t)} ${locBtn('t|' + t.id, taskPlace(t))} ${btn('taskedit', 'עריכה', 'sec', t.id)} ${btn('taskdel', 'מחיקה', 'link dan', t.id)}</div></div>`; };
   const tProj = t => t.proj && D.projs[t.proj] ? main(t.proj) : '';
   const tDone = t => { if (itemsOf(t).length) return allV(t); if (t.req) return !!((D.reqs[rp(t)] || {})[t.req] || {}).done; const R = actives().filter(e => forU(t, e.u)); return R.length > 0 && R.every(e => tst(e.u, t.id).done); };
   const tasksOf = p => { const L = taskList().filter(t => p && isInst(p) ? t.req && D.projs[rp(t)] && main(rp(t)) === p : tProj(t) === p); return { nw: inbox().filter(q => main(q.p) === p), open: L.filter(t => !tDone(t)), done: L.filter(tDone) }; };
   function mTasks() {
     if (S.tp != null) { const q = tasksOf(S.tp), sec = (t, L, f, c) => L.length ? `<h2>${t} ${tag(c, L.length)}</h2>${L.map(f).join('')}` : '';
+      if (S.tp && S.tpl === 'sup') return `${btn('back', 'חזרה לכל המשימות', 'link')}${ptabs(S.tp, 'opsup')}${supV({ to: '', ctx: 'p|' + S.tp })}`;
       if (S.tp && S.tpl) return `${btn('back', 'חזרה לכל המשימות', 'link')}${ptabs(S.tp, 'oploc')}${mLoc(S.tp)}`;
       return `${btn('back', 'חזרה לכל המשימות', 'link')}${ptabs(S.tp, 'opentp')}${S.tp && isInst(S.tp) ? '' : `<div class="bar">${btn('newtask', 'משימה חדשה', 'btn', S.tp)}</div>`}${sec('פניות חדשות', q.nw, reqCard, 'bad')}${sec('פתוחות', q.open, taskCard, 'brk')}${sec('בוצעו', q.done.slice(0, 30), taskCard, 'ok')}${q.nw.length + q.open.length + q.done.length ? '' : `<div class="card mut">${S.tp && isInst(S.tp) ? 'אין פניות מהמוסד הזה.' : 'אין כאן משימות. לוחצים על ״משימה חדשה״.'}</div>`}`; }
     const I = inbox(), P = [...projs().map(p => [p.id, p.name]), ['', 'כללי, ללא פרויקט'], ...insts().map(p => [p.id, 'מוסד: ' + p.name])];
@@ -486,7 +578,7 @@ window.App = function (root, N, C) {
       ${places().length ? `<label>${x ? 'להחליף ל' : 'לבחור מהמאגר'}<select name="loc"><option value="">${k[0] === 't' ? 'לפי הפרויקט, או ללא' : 'ללא מיקום'}</option>${plOpts(x && (k[0] === 'p' || l.own) ? x.id : '')}</select></label>` : ''}${btn('placek', 'הוספת מיקום חדש', 'sec full', k)}${places().length ? sbm('שמירה') : `<div class="act">${cancel}</div>`}</form>`; },
     newreq: () => `<form data-f="newreq"><h1 style="margin-bottom:12px">${instMe() ? 'דיווח חדש' : 'משימה חדשה'}</h1><label>${instMe() ? 'מה התקלה או התלונה' : 'מה צריך לעשות'}<input name="title" maxlength="80" placeholder="${instMe() ? 'למשל: נזילה בשירותים' : 'למשל: להחליף ידית בברז'}" required></label><label>איפה (לא חובה)<input name="place" maxlength="80" placeholder="למשל: קומה 2, שירותי גברים"></label><label>פירוט (לא חובה)<textarea name="note" rows="3" maxlength="400" style="width:100%;font:inherit"></textarea></label>${itemF()}${instMe() && !D.me.parent ? `<label>השם שלך<input name="from" maxlength="40" value="${esc(store.get('from', ''))}" required></label>` : ''}<div class="cks"><label><input type="checkbox" name="urgent"> דחוף</label></div>${sbm('שליחה')}</form>`,
     reqdel: id => `<h1>לבטל את ${instMe() ? 'הפנייה' : 'המשימה'}?</h1><p>${esc((((D.reqs[ses.uid] || {})[id]) || {}).title)}</p><div class="act">${btn('reqdelok', 'כן, לבטל', 'btn', id)}${btn('close', 'חזרה', 'sec')}</div>`,
-    give: v => { const q = req(v); return `<form data-f="give" data-v="${v}"><h1>${isInst(q.p) ? 'הפיכה למשימה' : 'חלוקה לעובדים'}</h1><p class="mut" style="margin:6px 0 12px">${esc(pName(q.p))}</p><label>המשימה<input name="title" maxlength="80" value="${esc(q.title)}" required></label><label>איפה<input name="place" maxlength="80" value="${esc(q.place || '')}"></label><label>פירוט<textarea name="note" rows="2" maxlength="400" style="width:100%;font:inherit">${esc(q.note || '')}</textarea></label>${itemF(q)}${isInst(q.p) && projs().length ? `<label>לאיזה פרויקט שלך<select name="proj">${pOpts('', '<option value="">ללא פרויקט</option>')}</select></label>` : ''}${whoF()}${isInst(q.p) && !projs().length ? '' : asgF}${locF()}<label>להשלים עד (לא חובה)<input type="date" name="due"></label>${sbm('שליחה לעובדים')}</form>`; },
+    give: v => { const q = req(v); return `<form data-f="give" data-v="${v}"><h1>${isInst(q.p) ? 'הפיכה למשימה' : 'חלוקה לעובדים'}</h1><p class="mut" style="margin:6px 0 12px">${esc(pName(q.p))}</p><label>המשימה<input name="title" maxlength="80" value="${esc(q.title)}" required></label><label>איפה<input name="place" maxlength="80" value="${esc(q.place || '')}"></label><label>פירוט<textarea name="note" rows="2" maxlength="400" style="width:100%;font:inherit">${esc(q.note || '')}</textarea></label>${itemF(q)}${supF()}${isInst(q.p) && projs().length ? `<label>לאיזה פרויקט שלך<select name="proj">${pOpts('', '<option value="">ללא פרויקט</option>')}</select></label>` : ''}${whoF()}${isInst(q.p) && !projs().length ? '' : asgF}${locF()}<label>להשלים עד (לא חובה)<input type="date" name="due"></label>${sbm('שליחה לעובדים')}</form>`; },
     reqno: v => `<form data-f="reqno" data-v="${v}"><h1>לא לביצוע</h1><p>${esc(req(v).title)}</p><label>תשובה (לא חובה)<input name="reply" maxlength="200"></label>${sbm('שליחה')}</form>`,
     addproj: v => `<form data-f="addproj" data-v="${v || ''}"><h1 style="margin-bottom:12px">${v ? 'מוסד חדש' : 'פרויקט חדש'}</h1><label>${v ? 'שם המוסד' : 'שם הפרויקט'}<input name="name" maxlength="40" placeholder="${v ? 'למשל: בית הספר' : 'למשל: בית הכנסת'}" required></label><label>${v ? 'איש קשר' : 'שם מנהל העבודה'} (לא חובה)<input name="contact" maxlength="40"></label>${codeBox('')}${sbm('הוספה')}</form>`,
     addsub: p => isInst(p) ? `<form data-f="addsub" data-v="${p}"><h1 style="margin-bottom:12px">עובד חדש ב${esc(D.projs[p].name)}</h1><label>שם העובד<input name="name" maxlength="40" required></label><label>תפקיד (לא חובה)<input name="contact" maxlength="40" placeholder="למשל: אב בית"></label>${codeBox('')}${sbm('הוספה')}</form>` : `<form data-f="addsub" data-v="${p}"><h1 style="margin-bottom:12px">אחראי חדש ב${esc(D.projs[p].name)}</h1><label>המקום<input name="name" maxlength="40" placeholder="למשל: מקלט 1" required></label><label>שם האחראי או האחראית<input name="contact" maxlength="40"></label>${codeBox('')}${sbm('הוספה')}</form>`,
@@ -513,7 +605,7 @@ window.App = function (root, N, C) {
       ${btn('permopen', 'לפתוח עד שאסגור בעצמי', 'sec full', u + '|0')}
       <form data-f="perm" data-v="${u}" style="margin-top:12px"><label>או לפתוח עד תאריך ושעה<input type="datetime-local" name="until" required></label><div class="err" role="alert"></div><button class="sec full">פתיחה עד המועד הזה</button></form>
       <div class="act" style="margin-top:12px">${op ? btn('permclose', 'סגירה עכשיו', 'btn', u) : ''}${btn('close', 'סגירה', 'sec')}</div>`; },
-    newtask: p => `<form data-f="newtask"><h1 style="margin-bottom:12px">משימה חדשה</h1><label>כותרת<input name="title" maxlength="80" required></label><label>פירוט (לא חובה)<textarea name="note" rows="3" maxlength="400" style="width:100%;font:inherit"></textarea></label>${itemF()}
+    newtask: p => `<form data-f="newtask"><h1 style="margin-bottom:12px">משימה חדשה</h1><label>כותרת<input name="title" maxlength="80" required></label><label>פירוט (לא חובה)<textarea name="note" rows="3" maxlength="400" style="width:100%;font:inherit"></textarea></label>${itemF()}${supF()}
       ${whoF()}${locF()}${projs().length ? `<label>פרויקט (לא חובה)<select name="proj">${pOpts(p, '<option value="">ללא</option>')}</select></label>${asgF}` : ''}<label>להשלים עד (לא חובה)<input type="date" name="due"></label>${sbm('יצירה')}</form>`,
     taskedit: id => { const t = D.tasks[id] || {}; return `<form data-f="newtask" data-v="${id}"><h1 style="margin-bottom:12px">עריכת משימה</h1><label>כותרת<input name="title" maxlength="80" value="${esc(t.title)}" required></label><label>איפה (לא חובה)<input name="place" maxlength="80" value="${esc(t.place || '')}"></label><label>פירוט (לא חובה)<textarea name="note" rows="3" maxlength="400" style="width:100%;font:inherit">${esc(t.note || '')}</textarea></label>${itemF(t)}
       ${whoF(t)}${locF(t)}${(!t.req || t.reqp && isInst(t.reqp)) && projs().length ? `<label>פרויקט (לא חובה)<select name="proj">${pOpts(t.proj, '<option value="">ללא</option>')}</select></label>` : ''}<label>להשלים עד (לא חובה)<input type="date" name="due" value="${t.due ? ymd(t.due) : ''}"></label>${sbm('שמירה')}</form>`; },
@@ -526,10 +618,19 @@ window.App = function (root, N, C) {
   function draw() {
     if (S.dlg && root.querySelector('.dlg')) { S.stale = true; return; } // לא מוחקים הקלדה באמצע
     const f = root.contains(document.activeElement) && document.activeElement.matches('input,select'); if (f && (S.scr !== 'main' || S.tab === 'sett' || document.activeElement.name === 'q')) return;
+    if (f && document.activeElement.dataset.draft) { // באמצע כתיבה מעדכנים רק את הרשימות סביב
+      const t = document.createElement('div'); t.innerHTML = V[S.scr](); let ok = true; root.querySelectorAll('[data-live]').forEach(e => { const n = t.querySelector(`[data-live="${e.dataset.live}"]`); if (n) { if (e.innerHTML !== n.innerHTML) e.innerHTML = n.innerHTML; } else ok = false; }); if (ok) { down(); markSeen(); return; }
+    }
     paint();
   }
-  function paint() { S.stale = false; root.innerHTML = V[S.scr]() + (S.dlg ? `<div class="ov"><div class="dlg" role="dialog" aria-modal="true">${DL[S.dlg[0]](S.dlg[1])}</div></div>` : ''); filterPl(); markSeen(); }
-  function markSeen() { // משימה שהוצגה לעובד על המסך נחשבת כנקראה
+  function paint() { S.stale = false; root.innerHTML = V[S.scr]() + (S.dlg ? `<div class="ov"><div class="dlg" role="dialog" aria-modal="true">${DL[S.dlg[0]](S.dlg[1])}</div></div>` : ''); filterPl(); down(); markSeen(); }
+  let dk = ''; function down() { const m = root.querySelector('.msgs'); if (!m) { dk = ''; return; } const k = S.room + m.children.length + (m.lastElementChild || {}).textContent; if (k !== dk) { dk = k; window.scrollTo(0, document.body.scrollHeight); } }
+  let clr = false; function readBox() { // מה שמוצג על המסך כבר לא חדש
+    if (!ses || !ses.role || ses.role === 'proj' || S.noCh || S.scr !== 'main' || document.hidden || S.dlg || clr) return;
+    const L = box(x => (x.k === 's' && S.tab === 'sup') || (x.k === 't' && S.tab === 'today') || (S.tab === 'chat' && S.room && !S.rl && (x.k === 'g' ? S.room === 'g' : x.k === 'd' && x.by === S.room)) || (S.tab === 'chat' && S.rl && x.k === 's' && x.by === S.room) || now() - x.at > 7 * 24 * HR); if (!L.length) return;
+    clr = true; L.forEach(([k]) => delete D.inbox[k]); save(); db('PATCH', '', Object.fromEntries(L.map(([k]) => [`inbox/${ses.uid}/${k}`, null]))).catch(() => { }).finally(() => { clr = false; });
+  }
+  function markSeen() { readBox(); // משימה שהוצגה לעובד על המסך נחשבת כנקראה
     if (!ses || ses.role !== 'emp' || S.scr !== 'main' || S.tab !== 'today' || document.hidden || S.dlg) return;
     const p = {}; for (const t of myTasks()) if (!tst(ses.uid, t.id).seen) p[`taskState/${ses.uid}/${t.id}/seen`] = SV;
     if (Object.keys(p).length) push('משימה נקראה', p, [Object.keys(p)[0], null]);
@@ -566,6 +667,7 @@ window.App = function (root, N, C) {
     for (const id in tk || {}) if (tk[id].reqp === p) P[`tasks/${id}/reqp`] = w;
     if (((D.money || {}).proj || {})[p]) { P[`money/proj/${w}`] = D.money.proj[p]; P[`money/proj/${p}`] = null; }
     for (const id in tk || {}) if (tk[id].proj === p) { P[`tasks/${id}/proj`] = w; P[`tasks/${id}/projName`] = full; }
+    for (const [k, x] of Object.entries(D.sup)) if (x.proj === p) P[`supplies/${k}/proj`] = w;
     for (const x of places()) if ((x.projs || {})[p]) { P[`places/${x.id}/projs/${p}`] = null; P[`places/${x.id}/projs/${w}`] = true; }
     for (const k of subs(p, true)) P[`projects/${k.id}/parent`] = w;
     for (const u in em || {}) if (em[u].proj === p) { P[`employees/${u}/proj`] = w; P[`employees/${u}/projName`] = name; }
@@ -576,6 +678,7 @@ window.App = function (root, N, C) {
   async function delProj(p) {
     const K = new Set([p, ...subs(p, true).map(k => k.id)]), P = {}, [ag, tk, em, ts] = await Promise.all(['assign', 'tasks', 'employees', 'taskState'].map(k => db('GET', k)));
     if (((D.money || {}).proj || {})[p]) P[`money/proj/${p}`] = null;
+    for (const [k, x] of Object.entries(D.sup)) if (K.has(x.proj) || (x.task && K.has((D.tasks[x.task] || {}).proj))) P[`supplies/${k}`] = null;
     for (const k of K) P[`projects/${k}`] = P[`codes/${k}`] = P[`requests/${k}`] = null;
     for (const x of places()) for (const k in x.projs || {}) if (K.has(k)) P[`places/${x.id}/projs/${k}`] = null;
     for (const id in tk || {}) if (!K.has(tk[id].proj)) { if (K.has(tk[id].reqp)) P[`tasks/${id}/req`] = P[`tasks/${id}/reqp`] = null; } else { P[`tasks/${id}`] = null; if (!S.noPl) P[`checks/${id}`] = null; if (tk[id].reqp && !K.has(tk[id].reqp)) Object.assign(P, backToInbox(id)); for (const u in ts || {}) if (ts[u][id]) P[`taskState/${u}/${id}`] = null; }
@@ -610,6 +713,8 @@ window.App = function (root, N, C) {
     const [e, ts, ag, tk] = await Promise.all([db('GET', 'employees/' + u), db('GET', 'taskState'), opt('assign'), db('GET', 'tasks')]);
     P[`employees/${w}`] = e; P[`employees/${u}`] = null; P[`codes/${u}`] = null; mv(q => `taskState/${q}`, (ts || {})[u]); mv(q => `assign/${q}`, (ag || {})[u]);
     for (const x of places()) if (x.by === u) P[`places/${x.id}/by`] = w;
+    for (const [k, x] of Object.entries(D.sup)) { if (x.to === u) P[`supplies/${k}/to`] = w; if (x.by === u) P[`supplies/${k}/by`] = w; }
+    if (D.trips[u]) P[`trips/${u}`] = null;
     if (rate(u)) { P[`money/emp/${w}`] = rate(u); P[`money/emp/${u}`] = null; }
     for (const t in D.checks) for (const k in D.checks[t]) if (D.checks[t][k].by === u) P[`checks/${t}/${k}/by`] = w;
     for (const [id, t] of Object.entries(tk || {})) { if (t.scope === u) P[`tasks/${id}/scope`] = w; if ((t.who || {})[u]) { P[`tasks/${id}/who/${u}`] = null; P[`tasks/${id}/who/${w}`] = true; } }
@@ -619,10 +724,17 @@ window.App = function (root, N, C) {
   const setProjLoc = (p, id) => ({ ...Object.fromEntries(places().filter(x => (x.projs || {})[p] && x.id !== id).map(x => [`places/${x.id}/projs/${p}`, null])), ...(id ? { [`places/${id}/projs/${p}`]: true } : {}) }); // לכל פרויקט מיקום אחד
   let lastPunch = 0;
   const A = {
-    go: v => { S.scr = v; S.err = ''; paint(); }, tab: v => { S.tab = v; S.emp = null; S.pj = null; S.tp = null; S.form = null; paint(); window.scrollTo(0, 0); }, close, okfail: () => { S.fail = ''; paint(); },
+    go: v => { S.scr = v; S.err = ''; paint(); }, tab: v => { S.tab = v; S.emp = null; S.pj = null; S.tp = null; S.form = null; S.room = null; S.rl = ''; if (v === 'sup') { S.sctx = ''; S.sto = ''; } paint(); window.scrollTo(0, 0); }, close, okfail: () => { S.fail = ''; paint(); },
     back: () => { S.emp = null; S.pj = null; S.tp = null; paint(); }, oploc: v => { S.tab = 'tasks'; S.pj = null; S.tp = v; S.tpl = true; paint(); window.scrollTo(0, 0); }, opentp: v => { S.tab = 'tasks'; S.pj = null; S.tpl = false; S.tp = v; paint(); window.scrollTo(0, 0); }, openemp: v => { if (S.tab !== 'report') S.month = ym(now()); S.tab = 'report'; S.emp = v; paint(); window.scrollTo(0, 0); },
     mon: v => { S.month = addM(S.month, +v); paint(); loadMonth(S.month).then(() => { S.online = true; draw(); }, () => { S.online = false; draw(); }); },
     by: v => { S.by = v; S.pj = null; paint(); if (v === 'proj') loadAll(); }, openpj: v => { S.pj = v; paint(); window.scrollTo(0, 0); loadAll(); },
+    room: v => { S.room = v; S.rl = ''; dk = ''; paint(); window.scrollTo(0, document.body.scrollHeight); getMsgs(v).then(draw, () => toast(MSG.net)); }, rooms: () => { S.room = null; S.rl = ''; paint(); }, rl: v => { S.rl = v; paint(); },
+    supt: v => { S.tab = 'sup'; S.tp = null; S.pj = null; S.sctx = v; S.sto = ''; paint(); window.scrollTo(0, 0); }, opsup: v => { S.tab = 'tasks'; S.pj = null; S.tp = v; S.tpl = 'sup'; paint(); window.scrollTo(0, 0); },
+    supchk: async v => { const [id, x] = v.split('|'), o = D.sup[id]; if (!o) return; const s = o.s === x ? null : x, was = { ...o }; D.sup[id] = { ...o, s, sby: ses.uid, sn: myName(), sat: now() }; paint();
+      try { await db('PATCH', '', { ...Object.fromEntries(Object.entries({ s, sby: s && ses.uid, sn: s && myName(), sat: s && SV }).map(([k, w]) => [`supplies/${id}/${k}`, w])), ...(s === 'x' ? note([o.by], 's', `${myName()}: אין ${o.t}`, o.k === 'store' ? 'לא נמצא במחסן' : o.k === 'buy' ? 'לא נקנה' : 'לא נעשה') : {}) }); } catch (e) { D.sup[id] = was; paint(); toast(MSG[e.message] || MSG.srv); } },
+    supdel: async v => { const o = D.sup[v]; delete D.sup[v]; paint(); try { await db('PATCH', '', { [`supplies/${v}`]: null }); } catch (e) { D.sup[v] = o; paint(); toast(MSG[e.message] || MSG.srv); } },
+    supwa: () => { const L = supList().filter(x => supFit(x, S.cur) && x.s !== 'v'); wa(['buy', 'store', 'todo'].map(k => [k, L.filter(x => x.k === k)]).filter(([, R]) => R.length).map(([k, R]) => `*${KN[k]}*\n` + R.map(x => '- ' + x.t).join('\n')).join('\n\n')); },
+    trip: v => mw({ [`trips/${ses.uid}`]: { k: v, at: SV }, ...note(all(), 's', `${myName()} הולך ${v === 'store' ? 'למחסן' : 'לקניות'}`, 'צריך משהו? כותבים ברשימת הציוד.') }, 'כולם קיבלו הודעה'), tripend: () => mw({ [`trips/${ses.uid}`]: null }),
     pk: v => { S.pk = v; paint(); }, gomoney: v => { S.tp = null; S.month = ym(now()); S.tab = 'report'; S.by = 'proj'; S.emp = null; A.openpj(v); },
     addmny: v => open('addmny', v), edmny: v => open('edmny', v), bill: v => open('bill', v), rates: () => open('rates'), delmny: v => { const [q, id] = v.split('|'); return mw({ [`money/proj/${q}/items/${id}`]: null }, 'נמחק'); },
     itadd: () => { const b = root.querySelector('[data-items]'); b.insertAdjacentHTML('beforeend', itRow('', '')); b.lastElementChild.querySelector('input').focus(); },
@@ -659,7 +771,7 @@ window.App = function (root, N, C) {
     edit: v => { if (ses.role === 'emp') S.emp = ses.uid; open('edit', v); }, add: () => { if (ses.role === 'emp') S.emp = ses.uid; open('edit', ''); },
     perm: v => open('perm', v), permopen: v => { const [u, h] = v.split('|'); return mw({ [`employees/${u}/editUntil`]: +h ? now() + h * HR : FAR }, 'ההרשאה נפתחה'); }, permclose: v => mw({ [`employees/${v}/editUntil`]: null }, 'ההרשאה נסגרה'),
     newtask: v => open('newtask', v), taskedit: v => open('taskedit', v), taskdel: v => open('taskdel', v),
-    taskdelok: v => mw({ [`tasks/${v}`]: null, ...(S.noPl ? {} : { [`checks/${v}`]: null }), ...backToInbox(v), ...Object.fromEntries(Object.keys(D.emps).map(u => [`taskState/${u}/${v}`, null])) }, 'המשימה נמחקה'),
+    taskdelok: v => mw({ [`tasks/${v}`]: null, ...(S.noPl ? {} : { [`checks/${v}`]: null }), ...Object.fromEntries(Object.entries(D.sup).filter(([, x]) => x.task === v).map(([k]) => [`supplies/${k}`, null])), ...backToInbox(v), ...Object.fromEntries(Object.keys(D.emps).map(u => [`taskState/${u}/${v}`, null])) }, 'המשימה נמחקה'),
     taskdone: v => push('משימה בוצעה', { [`taskState/${ses.uid}/${v}/done`]: SV, ...reqDone(v, SV), ...((D.tasks[v] || {}).req ? ev('done', now(), String(D.tasks[v].title).slice(0, 80)) : {}) }, [`taskState/${ses.uid}/${v}/done`, null]),
     taskundo: v => push('ביטול סימון', { [`taskState/${ses.uid}/${v}/done`]: null, ...reqDone(v, null) }, [`taskState/${ses.uid}/${v}/done`, null]), del: v => ses.role === 'mgr' && open('del', v), delok: v => mw({ [`shifts/${S.month}/${S.emp}/${v}`]: null }, 'המשמרת נמחקה'),
     addemp: () => open('addemp'), empedit: v => open('empedit', v), code: v => open('code', v), remove: v => open('remove', v),
@@ -676,6 +788,10 @@ window.App = function (root, N, C) {
   function readSet() { const f = root.querySelector('[data-f=sett]'); Object.assign(S.form, { morning: f.morning.value, evening: f.evening.value, deduct: f.deduct.value === '1', needLoc: f.loc.value === '1' }); }
   const fe = t => { S.busy = false; S.err = t; paint(); };
   const F = {
+    sup: async f => { const k = f.dataset.v, t = f.t.value.trim(); if (!t) return; const P = supNew(k, t, S.cur), id = Object.keys(P)[0].split('/')[1]; f.t.value = ''; draft['sup-' + k] = ''; D.sup[id] = { ...Object.values(P)[0], at: now() }; draw();
+      try { await db('PATCH', '', P); } catch (e) { delete D.sup[id]; draft['sup-' + k] = t; paint(); toast('לא נשלח. ' + (MSG[e.message] || MSG.srv)); } },
+    msg: async f => { const u = S.room, t = f.t.value.trim(); if (!t) return; const id = uidKey(), m = { t, by: ses.uid, n: myName(), at: SV }; f.t.value = ''; draft['msg-' + u] = ''; msgs[u] = { ...msgs[u], [id]: { ...m, at: now() } }; draw();
+      try { await db('PATCH', '', { [`${room(u)}/${id}`]: m, ...note(u === 'g' ? all() : [u], u === 'g' ? 'g' : 'd', myName() + (u === 'g' ? ' בצ׳אט הכללי' : ''), t) }); } catch (e) { delete msgs[u][id]; draft['msg-' + u] = t; paint(); toast('לא נשלח. ' + (MSG[e.message] || MSG.srv)); } },
     sendmany: () => { const L = pickedPl(); if (L.length) { wa(L.map(plText).join('\n\n')); close(); } },
     mny: f => { const [q, id, k] = f.dataset.v.split('|'), sum = +f.sum.value; if (!(sum > 0)) return; const v = { k, sum, d: f.d.value }; if (f.note.value.trim()) v.note = f.note.value.trim(); return mw({ [`money/proj/${q}/items/${id || uidKey()}`]: v }, 'נשמר'); },
     bill: f => mw({ [`money/proj/${f.dataset.v}/bill`]: +f.sum.value || null }, 'נשמר'),
@@ -716,11 +832,11 @@ window.App = function (root, N, C) {
     addemp: async f => { const name = f.name.value.trim(), x = f.querySelector('.err'), b = f.querySelector('.btn'); if (!name) return; b.disabled = true;
       try { const [u, c] = await login(f.pw.value); if (await mw({ [`employees/${u}`]: { name, active: true }, [`codes/${u}`]: c })) return open('code', u); } catch (e) { x.textContent = MSG[e.message] || (e.say ? e.message : MSG.srv); } b.disabled = false; },
     perm: f => { const t = +new Date(f.until.value), x = f.querySelector('.err'); if (!(t > now())) { x.textContent = 'בחרו מועד עתידי.'; return; } return mw({ [`employees/${f.dataset.v}/editUntil`]: t }, 'ההרשאה נפתחה'); },
-    newtask: f => { const title = f.title.value.trim(); if (!title) return; const w = whoOf(f); if (!w) return; const id = f.dataset.v, o = id && D.tasks[id] || {}, t = { title, ...w, created: o.created || SV }; if (o.req) { t.req = o.req; for (const k of ['reqp', 'srcName', ...(f.proj ? [] : ['proj', 'projName'])]) if (o[k]) t[k] = o[k]; } const it = S.noPl ? o.items : readItems(f, o.items), gone = Object.keys(o.items || {}).filter(k => !(it || {})[k]); if (it) t.items = it; if (f.place && f.place.value.trim()) t.place = f.place.value.trim(); if (f.proj && f.proj.value) { t.proj = f.proj.value; t.projName = pName(t.proj); } if (f.note.value.trim()) t.note = f.note.value.trim(); if (f.loc && f.loc.value) t.loc = f.loc.value; if (f.due.value) t.due = at(f.due.value, '12:00'); return mw({ [`tasks/${id || uidKey()}`]: t, ...Object.fromEntries(gone.map(k => [`checks/${id}/${k}`, null])), ...asgTask(f, w, t.proj) }, id ? 'המשימה עודכנה' : 'המשימה נוצרה'); },
+    newtask: f => { const title = f.title.value.trim(); if (!title) return; const w = whoOf(f); if (!w) return; const id = f.dataset.v, o = id && D.tasks[id] || {}, t = { title, ...w, created: o.created || SV }; if (o.req) { t.req = o.req; for (const k of ['reqp', 'srcName', ...(f.proj ? [] : ['proj', 'projName'])]) if (o[k]) t[k] = o[k]; } const it = S.noPl ? o.items : readItems(f, o.items), gone = Object.keys(o.items || {}).filter(k => !(it || {})[k]); if (it) t.items = it; if (f.place && f.place.value.trim()) t.place = f.place.value.trim(); if (f.proj && f.proj.value) { t.proj = f.proj.value; t.projName = pName(t.proj); } if (f.note.value.trim()) t.note = f.note.value.trim(); if (f.loc && f.loc.value) t.loc = f.loc.value; if (f.due.value) t.due = at(f.due.value, '12:00'); const nid = id || uidKey(); return mw({ [`tasks/${nid}`]: t, ...(id ? {} : taskExtra(f, nid, t)), ...Object.fromEntries(gone.map(k => [`checks/${id}/${k}`, null])), ...asgTask(f, w, t.proj) }, id ? 'המשימה עודכנה' : 'המשימה נוצרה'); },
     newreq: f => { const title = f.title.value.trim(); if (!title) return; const id = uidKey(), p = `requests/${ses.uid}/${id}`, q = { title, status: 'new', created: SV }; if (f.place.value.trim()) q.place = f.place.value.trim(); if (f.note.value.trim()) q.note = f.note.value.trim(); if (f.urgent.checked) q.urgent = true; const it = readItems(f); if (it) q.items = it; if (f.from) { q.from = f.from.value.trim(); store.set('from', q.from); }
       S.dlg = null; paint(); push('משימה חדשה', { [p]: q, ...ev('req', now(), (q.urgent ? 'דחוף: ' : '') + title) }, [p + '/title', title]); toast('נשלח לאביחי'); },
     give: f => { const w = whoOf(f); if (!w) return; const q = req(f.dataset.v), id = uidKey(), t = { title: f.title.value.trim() || q.title, ...w, created: SV, req: q.id, reqp: q.p }, np = isInst(q.p) ? f.proj ? f.proj.value : '' : q.p, it = S.noPl ? null : readItems(f, Object.fromEntries(Object.entries(q.items || {}).map(([k, x]) => [k, { ...x, r: true }]))); if (np) { t.proj = np; t.projName = pName(np); } if (isInst(q.p)) t.srcName = pName(q.p); if (it) t.items = it; if (f.note.value.trim()) t.note = f.note.value.trim(); if (f.place.value.trim()) t.place = f.place.value.trim(); if (f.loc && f.loc.value) t.loc = f.loc.value; if (f.due.value) t.due = at(f.due.value, '12:00');
-      return mw({ [`tasks/${id}`]: t, [`requests/${q.p}/${q.id}/status`]: 'ok', [`requests/${q.p}/${q.id}/task`]: id, ...asgTask(f, w, np) }, 'המשימה נשלחה לעובדים'); },
+      return mw({ [`tasks/${id}`]: t, [`requests/${q.p}/${q.id}/status`]: 'ok', [`requests/${q.p}/${q.id}/task`]: id, ...taskExtra(f, id, t), ...asgTask(f, w, np) }, 'המשימה נשלחה לעובדים'); },
     reqno: f => { const [p, id] = f.dataset.v.split('|'); return mw({ [`requests/${p}/${id}/status`]: 'no', [`requests/${p}/${id}/reply`]: f.reply.value.trim() || null }, 'התשובה נשלחה'); },
     addproj: async f => { const name = f.name.value.trim(), x = f.querySelector('.err'), b = f.querySelector('.btn'); if (!name) return; b.disabled = true;
       try { const [u, c] = f.pw.value.trim() ? await login(f.pw.value) : await newCode(); if (await mw({ [`projects/${u}`]: { name, active: true, created: SV, ...(f.dataset.v ? { kind: 'inst' } : {}), ...(f.contact.value.trim() ? { contact: f.contact.value.trim() } : {}) }, [`codes/${u}`]: c })) return open('plink', u); } catch (e) { x.textContent = MSG[e.message] || (e.say ? e.message : MSG.srv); } b.disabled = false; },
@@ -751,7 +867,8 @@ window.App = function (root, N, C) {
   }
   root.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && root.contains(b) && b.dataset.a) { e.preventDefault(); A[b.dataset.a](b.dataset.v, b); } else if (e.target.classList.contains('ov')) close(); });
   root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.name === 'item') { e.preventDefault(); if (e.target.value.trim()) { const n = e.target.closest('.itr').nextElementSibling; if (n) n.querySelector('input').focus(); else A.itadd(); } } });
-  root.addEventListener('input', e => { if (e.target.name === 'q') filterPl(); });
+  root.addEventListener('input', e => { if (e.target.name === 'q') filterPl(); if (e.target.dataset.draft) draft[e.target.dataset.draft] = e.target.value; });
+  root.addEventListener('change', e => { const c = e.target.dataset.c; if (c) { S[c] = e.target.value; e.target.blur(); paint(); } });
   // הודעות הבדיקה של הדפדפן מופיעות בשפת הטלפון, ולכן כותבים אותן כאן בעברית
   root.addEventListener('invalid', e => { const v = e.target.validity; e.target.setCustomValidity(''); if (!e.target.validity.valid) e.target.setCustomValidity(v.valueMissing ? 'צריך למלא את השדה הזה.' : v.typeMismatch ? 'הכתובת לא נכונה.' : v.rangeUnderflow || v.rangeOverflow || v.badInput ? 'המספר לא מתאים.' : 'הערך לא מתאים.'); }, true);
   for (const k of ['input', 'change']) root.addEventListener(k, e => { if (e.target.setCustomValidity) e.target.setCustomValidity(''); }, true);
@@ -759,10 +876,11 @@ window.App = function (root, N, C) {
   const tick = setInterval(() => { root.querySelectorAll('[data-clock]').forEach(c => { c.textContent = hms(now()); }); const x = root.querySelector('[data-tot]'); if (x && ses) x.textContent = durS(todayMs(ses.uid)); }, 1000);
   setInterval(() => { if (S.scr === 'main' && !document.hidden) draw(); }, 30000);
   setInterval(() => { if (S.scr === 'main' && !document.hidden && out.length) refresh(); }, 20000);
+  setInterval(() => { if (S.scr === 'main' && !document.hidden) { live(); if (S.tab === 'sup' || S.tab === 'chat' || S.tpl === 'sup' || !es || es.readyState === 2) pull(); } }, 15000);
   setInterval(() => { if (S.scr === 'main' && !document.hidden) refresh(); }, 180000);
 
   if (!url || !key) S.scr = 'cfg'; else if (ses && ses.role) { S.scr = 'main'; refresh(); } else S.scr = 'who';
   paint();
   if (S.scr === 'who' && C.mode === 'proj' && C.code) setTimeout(() => { const f = root.querySelector('[data-f=join]'); if (f) F.join(f); }, 0); // הקישור כולל את הקוד
-  return { cb, refresh, tick, back: () => { if (S.dlg) close(); else if (S.emp || S.pj != null || S.tp != null) A.back(); else if (S.scr === 'mlog') A.go('who'); else if (S.scr === 'main' && ses.role !== 'proj' && S.tab !== 'today') A.tab('today'); else return false; return true; }, resume: () => { if (S.scr === 'main') refresh(); }, saved: ok => toast(ok ? 'הקובץ נשמר' : 'הקובץ לא נשמר') };
+  return { cb, refresh, live: pull, tick, back: () => { if (S.dlg) close(); else if (S.room) A.rooms(); else if (S.emp || S.pj != null || S.tp != null) A.back(); else if (S.scr === 'mlog') A.go('who'); else if (S.scr === 'main' && ses.role !== 'proj' && S.tab !== 'today') A.tab('today'); else return false; return true; }, resume: () => { if (S.scr === 'main') refresh(); }, saved: ok => toast(ok ? 'הקובץ נשמר' : 'הקובץ לא נשמר') };
 };

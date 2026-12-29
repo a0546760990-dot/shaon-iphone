@@ -86,3 +86,10 @@ textarea{border:1px solid #9fb0a7;border-radius:10px;padding:10px;font-size:16px
 .app .itr{display:flex;gap:8px;margin-bottom:8px}.app .itr input{flex:1;margin:0;min-width:0}
 .app .mny{width:100%;border-collapse:collapse}.app .mny th,.app .mny td{padding:6px 4px;text-align:start;font-weight:400;font-size:15px}.app .mny thead th{color:var(--mut);font-size:13px}.app .mny .b th,.app .mny .b td{font-weight:700;border-top:1px solid var(--line);font-size:16px}.app .mny .tot td,.app .mny .tot th{font-size:18px}
 .app .mny td,.app .mny .num{white-space:nowrap}
+/* ציוד וצ׳אט */
+.app nav .mo{display:none}@media(max-width:700px){.app nav .lo{display:none}.app nav .mo{display:block}}
+.app .sups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start}.app .sups .tk{margin:0}
+.app .say{display:flex;gap:8px;align-items:stretch}.app .say input{flex:1;min-width:0;margin:0}.app .say .btn{flex:none}.app .say.bot{position:sticky;bottom:66px;background:var(--bg,#f2f2f2);padding:8px 0}
+.app .del{flex:none;min-width:40px;min-height:44px;padding:0;text-decoration:none;color:var(--mut)}
+.app .msgs{display:flex;flex-direction:column;gap:8px;margin:12px 0;min-height:40vh}.app .msg{align-self:flex-start;max-width:82%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px;overflow-wrap:anywhere}.app .msg.me{align-self:flex-end;background:#e4f3ea;border-color:#c5e3d1}
+.app .msg b{display:block;font-size:13px;color:var(--out)}.app .msg small{display:block;color:var(--mut);font-size:12px;margin-top:2px}.app .msg span{white-space:pre-wrap}
