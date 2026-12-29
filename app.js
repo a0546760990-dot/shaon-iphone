@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 14; // זהה למספר ב־version.txt
+  const VER = 15; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:40', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -274,13 +274,10 @@ window.App = function (root, N, C) {
   const V = {
     load: () => `<main class="nar"><p class="mut">טוען…</p></main>`,
     cfg: () => `<main class="nar"><h1>האפליקציה עוד לא מחוברת</h1><p>צריך למלא את הקובץ config.js לפי שלב 1 במדריך, ולבנות את האפליקציה מחדש.</p></main>`,
-    who: () => C.mode === 'proj' ? whoP() : `<main class="nar"><div style="height:3vh"></div><img class="hero" src="logo-full.png" alt="אביחי פילו, תוספות בנייה וקונסטרוקציה"><h1 style="font-size:28px;text-align:center">שעון נוכחות</h1><p class="mut">נכנסים עם מספר הטלפון שלכם, או עם הסיסמה שקיבלתם מהמנהל.</p>
+    who: () => C.mode === 'mgr' ? mlogV() : C.mode === 'proj' ? whoP() : `<main class="nar"><div style="height:3vh"></div><img class="hero" src="logo-full.png" alt="אביחי פילו, תוספות בנייה וקונסטרוקציה"><h1 style="font-size:28px;text-align:center">שעון נוכחות</h1><p class="mut">נכנסים עם מספר הטלפון שלכם, או עם הסיסמה שקיבלתם מהמנהל.</p>
       <form class="card" data-f="join"><label>מספר טלפון או סיסמה<input name="code" autocapitalize="characters" autocomplete="off" dir="ltr" required></label><div class="err" role="alert">${esc(S.err)}</div><button class="btn full"${S.busy ? ' disabled' : ''}>כניסה לאפליקציה</button></form>
       <p style="text-align:center;margin-top:16px">${btn('go', 'אני המנהל', 'link', 'mlog')}</p></main>`,
-    mlog: () => `<main class="nar"><div style="height:3vh"></div><img class="hero" src="logo-full.png" alt="אביחי פילו" style="width:150px"><h1 style="font-size:28px;text-align:center">כניסת מנהל</h1><p class="mut">בפעם הראשונה בוחרים אימייל וסיסמה ולוחצים על ״הגדרת מנהל חדש״.</p>
-      <form class="card" data-f="mlog"><label>אימייל<input name="email" type="email" dir="ltr" required></label><label>סיסמה (6 תווים לפחות)<input name="pw" type="password" dir="ltr" minlength="6" required></label>
-      <div class="err" role="alert">${esc(S.err)}</div><button class="btn full" value="in"${S.busy ? ' disabled' : ''}>כניסה</button><div style="height:8px"></div><button class="sec full" value="new"${S.busy ? ' disabled' : ''}>הגדרת מנהל חדש</button></form>
-      <p style="text-align:center;margin-top:12px">${btn('forgot', 'שכחתי סיסמה', 'link')} ${btn('go', 'חזרה', 'link', 'who')}</p></main>`,
+    mlog: () => mlogV(),
     main: () => ses.role === 'mgr' ? mgr() : ses.role === 'proj' ? proj() : emp()
   };
   const instMe = () => (D.me || {}).kind === 'inst';
@@ -299,6 +296,10 @@ window.App = function (root, N, C) {
       <h2>פתוחות ${o.length ? tag('', o.length) : ''}</h2>${o.map(card).join('') || `<div class="card mut">${instMe() ? 'אין פניות פתוחות.' : 'אין משימות פתוחות. לוחצים על ״משימה חדשה״ ושולחים.'}</div>`}
       ${d.length ? `<h2>הסתיימו</h2>${d.map(card).join('')}` : ''}<p style="margin-top:16px">${N.web ? '' : pin()} ${btn('logout', 'יציאה מהאפליקציה', 'link')}</p></main>`;
   }
+  function mlogV() { return `<main class="nar"><div style="height:3vh"></div><img class="hero" src="logo-full.png" alt="אביחי פילו" style="width:150px"><h1 style="font-size:28px;text-align:center">כניסת מנהל</h1><p class="mut">${C.mode === 'mgr' ? 'אותו אימייל ואותה סיסמה כמו בטאבלט.' : 'במכשיר נוסף כותבים את אותו אימייל ואותה סיסמה ולוחצים ״כניסה״. רק בפעם הראשונה בוחרים אימייל וסיסמה ולוחצים ״הגדרת מנהל חדש״.'}</p>
+      <form class="card" data-f="mlog"><label>אימייל<input name="email" type="email" dir="ltr" required></label><label>סיסמה (6 תווים לפחות)<input name="pw" type="password" dir="ltr" minlength="6" required></label>
+      <div class="err" role="alert">${esc(S.err)}</div><button class="btn full" value="in"${S.busy ? ' disabled' : ''}>כניסה</button>${C.mode === 'mgr' ? '' : `<div style="height:8px"></div><button class="sec full" value="new"${S.busy ? ' disabled' : ''}>הגדרת מנהל חדש</button>`}</form>
+      <p style="text-align:center;margin-top:12px">${btn('forgot', 'שכחתי סיסמה', 'link')}${C.mode === 'mgr' ? '' : ' ' + btn('go', 'חזרה', 'link', 'who')}</p></main>`; }
   const EMPNAV = () => `<nav>${[['today', 'שעון ומשימות'], ['places', 'מיקומים']].map(([k, t]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}</button>`).join('')}</nav>`;
   const placeBar = x => `<div class="bar" style="margin:8px 0">${go(x, oldApk ? 'ניווט' : 'ניווט בוויז', 'btn')}${sendBtns(x)}</div>`;
   function mPlaces() {
@@ -450,7 +451,7 @@ window.App = function (root, N, C) {
     return `<form class="card" data-f="sett" style="max-width:480px"><h1 style="margin-bottom:12px">תזכורות לעובדים</h1><div class="two"><label>כניסה<input type="time" name="morning" value="${c.morning}" required></label><label>יציאה<input type="time" name="evening" value="${c.evening}" required></label></div>
       <b style="font-size:14px">ימי עבודה</b><div class="chips">${DAYS.map((d, i) => `<button type="button" aria-pressed="${c.days.includes(i)}" class="${c.days.includes(i) ? 'on' : ''}" data-a="day" data-v="${i}">${d}</button>`).join('')}</div>
       <label>מיקום בכניסה וביציאה<select name="loc"><option value="0"${c.needLoc ? '' : ' selected'}>לא נדרש</option><option value="1"${c.needLoc ? ' selected' : ''}>נדרש מהעובדים בכל כניסה ויציאה</option></select></label><label>הפסקות<select name="deduct"><option value="1"${c.deduct ? ' selected' : ''}>יורדות מסך השעות</option><option value="0"${c.deduct ? '' : ' selected'}>נספרות כשעות עבודה</option></select></label><button class="btn full">שמירה</button></form>
-      <p class="mut" style="margin-top:12px;max-width:480px">שינוי מגיע לטלפון של עובד בפעם הבאה שהוא פותח את האפליקציה.</p><div style="margin-top:12px">${btn('testn', 'בדיקת התראה', 'sec')} ${btn('logout', 'התנתקות', 'link')}</div><p class="mut" style="margin-top:12px">גרסה ${VER}</p>`;
+      <p class="mut" style="margin-top:12px;max-width:480px">שינוי מגיע לטלפון של עובד בפעם הבאה שהוא פותח את האפליקציה.</p><div style="margin-top:12px">${btn('testn', 'בדיקת התראה', 'sec')} ${btn('mydev', 'חיבור מכשיר נוסף למנהל', 'sec')} ${btn('logout', 'התנתקות', 'link')}</div><p class="mut" style="margin-top:12px">גרסה ${VER}</p>`;
   }
   // ---------- חלונות ----------
   const cancel = btn('close', 'ביטול', 'sec'), sbm = t => `<div class="err" role="alert"></div><div class="act"><button class="btn">${t}</button>${cancel}</div>`;
@@ -477,6 +478,7 @@ window.App = function (root, N, C) {
       ${ses.role === 'mgr' && !k && projs().length + insts().length ? `<label>לשייך לפרויקט או למוסד (לא חובה)<select name="proj"><option value="">ללא</option>${[...projs(), ...insts()].flatMap(q => [q, ...subs(q.id)]).map(q => `<option value="${q.id}"${q.id === p ? ' selected' : ''}>${esc(pName(q.id))}</option>`).join('')}</select></label>` : ''}${sbm('שמירה')}</form>`; };
   const mnyForm = (q, id, x) => `<form data-f="mny" data-v="${q}|${id}|${x.k}"><h1 style="margin-bottom:12px">${x.k === 'in' ? 'הכנסה' : 'הוצאה'}: ${esc(pName(q))}</h1><label>סכום בשקלים<input name="sum" type="number" inputmode="decimal" min="0.01" step="any" value="${x.sum || ''}" required></label><label>על מה<input name="note" maxlength="80" value="${esc(x.note || '')}" placeholder="${x.k === 'in' ? 'למשל: מקדמה מהלקוח' : 'למשל: ברזל'}"></label><label>תאריך<input name="d" type="date" value="${x.d || (S.month === ym(now()) ? ymd(now()) : S.month + '-01')}" required></label>${sbm('שמירה')}${id ? btn('delmny', 'מחיקה', 'link dan full', q + '|' + id) : ''}</form>`;
   const DL = {
+    mydev: e => `<h1>חיבור מכשיר נוסף למנהל</h1><p style="margin-top:12px">1. שולחים לעצמך את הקישור ופותחים אותו במכשיר השני.</p>${btn('devlink', 'שליחת הקישור', 'btn full')}<p style="margin-top:16px">2. נכנסים שם עם האימייל הזה ועם הסיסמה שבחרת בטאבלט:</p><p dir="ltr" style="text-align:right;font-weight:700;overflow-wrap:anywhere;user-select:text">${!e ? '…' : e === '-' ? '<span dir="rtl">אין חיבור כרגע. נסו שוב.</span>' : esc(e)}</p><p class="mut">לא זוכרים את הסיסמה? אפשר לבחור חדשה. ייתכן שאחרי זה צריך להתחבר מחדש גם בטאבלט.</p>${e && e !== '-' ? btn('devreset', 'שליחת קישור לסיסמה חדשה', 'sec full') : ''}<div class="err" role="alert"></div><div class="act">${btn('close', 'סגירה', 'sec')}</div>`,
     place: v => placeForm(v, ''), placek: k => placeForm('', k),
     sendmany: () => `<form data-f="sendmany"><h1 style="margin-bottom:12px">איזה מיקומים לשלוח?</h1><div class="cks">${places().map(x => `<label><input type="checkbox" name="pl" value="${x.id}"> <span>${esc(x.name)}${x.note ? ` <small>${esc(x.note)}</small>` : ''}</span></label>`).join('')}</div>${sbm('שליחה בוואטסאפ')}${btn('sendother', 'שליחה באפליקציה אחרת', 'link full')}</form>`,
     pldel: id => `<h1>למחוק את ${esc((D.places[id] || {}).name)}?</h1><p>המיקום יימחק מהמאגר אצל כולם.</p><div class="err" role="alert"></div><div class="act">${btn('pldelok', 'מחיקה', 'btn', id)}${cancel}</div>`,
@@ -665,6 +667,9 @@ window.App = function (root, N, C) {
     share: v => { const u = C.projUrl.replace('project/', ''); N.share(`היי ${D.emps[v].name}, זו אפליקציית שעון הנוכחות של אביחי פילו.\n\nלטלפון אנדרואיד, הורדה ישירה:\n${u}shaon-nochehut.apk\nפותחים את הקובץ שירד ולוחצים ״התקנה״.\n\nלאייפון, או אם ההורדה נחסמת באנדרואיד:\n${u}\nפותחים וממשיכים לפי ההוראות בדף (באייפון פותחים בספארי).\n\nבכניסה הראשונה כותבים:\n${D.codes[v]}`); },
     day: v => { v = +v; readSet(); const c = S.form; c.days = c.days.includes(v) ? c.days.filter(x => x !== v) : [...c.days, v].sort(); paint(); },
     xls: () => { N.save(`נוכחות ${S.month}.xlsx`, window.makeXlsx(report())); }, testn: () => N.testNotification(ses.role),
+    mydev: async () => { open('mydev', ''); try { const t = await token(), q = await auth('lookup', { idToken: t }), e = q.s === 200 && q.b.users && q.b.users[0].email; if (S.dlg && S.dlg[0] === 'mydev') { S.dlg = ['mydev', e || '-']; paint(); } } catch (e) { if (S.dlg && S.dlg[0] === 'mydev') { S.dlg = ['mydev', '-']; paint(); } } },
+    devlink: () => N.share(`כניסת מנהל לשעון הנוכחות:\n${C.mgrUrl}`),
+    devreset: async () => { const x = root.querySelector('.dlg .err'), q = await auth('sendOobCode', { requestType: 'PASSWORD_RESET', email: S.dlg[1] }); x.textContent = q.s === 200 ? 'נשלח לאימייל קישור לבחירת סיסמה חדשה. אם הוא לא מופיע, בודקים בדואר הזבל.' : MSG.net; },
     logout: () => open('logout'), logoutok: () => logout(),
     forgot: async () => { const e = root.querySelector('[name=email]').value.trim(); if (!e) { root.querySelector('.err').textContent = 'קודם כתבו את האימייל.'; return; } const r = await auth('sendOobCode', { requestType: 'PASSWORD_RESET', email: e }); root.querySelector('.err').textContent = r.s === 200 ? 'אם האימייל רשום, נשלח אליו קישור לאיפוס.' : MSG.net; }
   };
