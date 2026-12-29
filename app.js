@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 12; // זהה למספר ב־version.txt
+  const VER = 13; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:40', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -141,6 +141,7 @@ window.App = function (root, N, C) {
   // בלי קישור גוגל, כדי שהנהג יקבל קישור אחד ברור
   const plText = x => `*${x.name}*${x.note ? '\n' + x.note : ''}${x.addr && x.addr !== x.note ? '\n' + x.addr : ''}\nניווט בוויז:\n${waze(x)}`;
   const wa = t => N.wa ? N.wa(t) : N.share(t); // בהתקנה ישנה נפתחת רשימה שבה בוחרים וואטסאפ
+  const sendBtns = x => N.wa ? btn('sendpl', 'וואטסאפ', 'sec', x.id) + btn('sharepl', 'שליחה אחרת', 'sec', x.id) : btn('sendpl', 'שליחה', 'sec', x.id);
   const pickedPl = () => { const L = [...root.querySelectorAll('.dlg [name=pl]:checked')].map(i => D.places[i.value]).filter(Boolean), e = root.querySelector('.dlg .err'); if (!L.length && e) e.textContent = 'צריך לסמן לפחות מיקום אחד.'; return L; };
   const mayEdit = x => ses.role === 'mgr' || x.by === ses.uid;
   function geohash(h) { const B = '0123456789bcdefghjkmnpqrstuvwxyz', la = [-90, 90], ln = [-180, 180]; let e = true; for (const c of h.toLowerCase()) { const v = B.indexOf(c); if (v < 0) return null; for (let b = 4; b >= 0; b--) { const R = e ? ln : la, m = (R[0] + R[1]) / 2; R[v >> b & 1 ? 0 : 1] = m; e = !e; } } return [(la[0] + la[1]) / 2, (ln[0] + ln[1]) / 2]; }
@@ -299,13 +300,13 @@ window.App = function (root, N, C) {
       ${d.length ? `<h2>הסתיימו</h2>${d.map(card).join('')}` : ''}<p style="margin-top:16px">${N.web ? '' : pin()} ${btn('logout', 'יציאה מהאפליקציה', 'link')}</p></main>`;
   }
   const EMPNAV = () => `<nav>${[['today', 'שעון ומשימות'], ['places', 'מיקומים']].map(([k, t]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}</button>`).join('')}</nav>`;
-  const placeBar = x => `<div class="bar" style="margin:8px 0">${go(x, oldApk ? 'ניווט' : 'ניווט בוויז', 'btn')}${btn('sendpl', 'שליחה בוואטסאפ', 'sec', x.id)}</div>`;
+  const placeBar = x => `<div class="bar" style="margin:8px 0">${go(x, oldApk ? 'ניווט' : 'ניווט בוויז', 'btn')}${sendBtns(x)}</div>`;
   function mPlaces() {
     const L = places();
-    if (S.noPl) return `<div class="note">${ses.role === 'mgr' ? 'כדי לפתוח את המיקומים, את רשימות המטלות ואת ההכנסות וההוצאות צריך לעדכן פעם אחת את הכללים ב־Firebase. שאר האפליקציה עובדת כרגיל.' : 'מאגר המיקומים עוד לא נפתח. המנהל צריך להפעיל אותו.'}</div>`;
+    if (S.noPl) return `<div class="note">${ses.role === 'mgr' ? 'כדי לפתוח את המיקומים, את רשימות המטלות ואת ההכנסות וההוצאות צריך לעדכן פעם אחת את הכללים במאגר הנתונים. שאר האפליקציה עובדת כרגיל.' : 'מאגר המיקומים עוד לא נפתח. המנהל צריך להפעיל אותו.'}</div>`;
     const card = x => { const P = Object.keys(x.projs || {}).filter(p => D.projs[p]).map(pName);
       return `<div class="card tk pl" data-find="${esc([x.name, x.note, x.addr, ...P].join(' ').toLowerCase())}"><h3>${esc(x.name)}</h3>${x.note ? `<p style="margin:2px 0">${esc(x.note)}</p>` : ''}${x.addr && x.addr !== x.note ? `<p class="mut" style="margin:2px 0">${esc(x.addr)}</p>` : ''}${P.length ? `<p style="margin:4px 0">${P.map(n => tag('brk', esc(n))).join(' ')}</p>` : ''}
-        <div class="bar" style="margin:12px 0 0">${go(x, oldApk ? 'ניווט' : 'ניווט בוויז', 'btn')}${btn('sendpl', 'שליחה בוואטסאפ', 'sec', x.id)}${mayEdit(x) ? btn('pledit', 'עריכה', 'sec', x.id) + btn('pldel', 'מחיקה', 'sec dan', x.id) : ''}</div>${x.byName ? `<p class="mut" style="margin:8px 0 0">הוסיף: ${esc(x.byName)}</p>` : ''}</div>`; };
+        <div class="bar" style="margin:12px 0 0">${go(x, oldApk ? 'ניווט' : 'ניווט בוויז', 'btn')}${sendBtns(x)}${mayEdit(x) ? btn('pledit', 'עריכה', 'sec', x.id) + btn('pldel', 'מחיקה', 'sec dan', x.id) : ''}</div>${x.byName ? `<p class="mut" style="margin:8px 0 0">הוסיף: ${esc(x.byName)}</p>` : ''}</div>`; };
     return `<div class="bar">${btn('addpl', 'הוספת מיקום')}${L.length > 1 ? btn('sendmany', 'שליחת כמה מיקומים', 'sec') : ''}</div>${oldApk ? '<div class="note">כדי שהניווט ייפתח ישר בוויז, מתקינים פעם אחת את הגרסה החדשה מהקישור של האפליקציה. עד אז הוא נפתח במפות גוגל.</div>' : ''}${L.length > 4 ? `<label>חיפוש<input name="q" type="search" value="${esc(S.q || '')}" autocomplete="off" placeholder="שם, כתובת או פרויקט"></label>` : ''}
       <div class="pls">${L.map(card).join('') || '<div class="card mut">עוד אין מיקומים. מוסיפים מקום פעם אחת, ומאז כולם יכולים לנווט אליו ולשלוח אותו, למשל לנהג משאית.</div>'}</div><p class="mut" id="nopl" hidden>לא נמצא מיקום כזה.</p>`;
   }
@@ -351,7 +352,7 @@ window.App = function (root, N, C) {
   function mgr() {
     const T = { today: mToday, report: mReport, emps: mEmps, tasks: mTasks, projs: mProjs, places: mPlaces, sett: mSet }, nw = inbox().length;
     return `<header><div>${BR}<h1 style="margin-top:6px">${{ today: 'היום, יום ' + dayName(ymd(now())) + ' ' + dm(ymd(now())), report: S.emp ? esc((D.emps[S.emp] || {}).name) : S.pj != null ? esc(pName(S.pj)) : 'שעות החודש', emps: 'עובדים', tasks: S.tp != null ? esc(S.tp ? pName(S.tp) : 'משימות כלליות') : 'משימות', projs: 'פרויקטים', places: 'מיקומים', sett: 'הגדרות' }[S.tab]}</h1></div><span class="num" style="font-weight:700;font-size:20px" data-clock>${hms(now())}</span></header>
-      <main>${S.online ? '' : `<div class="note">אין חיבור כרגע. מוצגים הנתונים האחרונים שנשמרו.</div>`}${S.rules ? '<div class="note">כדי להשתמש בפרויקטים צריך לעדכן פעם אחת את הכללים ב־Firebase. שאר האפליקציה עובדת כרגיל.</div>' : ''}${T[S.tab]()}</main>
+      <main>${S.online ? '' : `<div class="note">אין חיבור כרגע. מוצגים הנתונים האחרונים שנשמרו.</div>`}${S.rules ? '<div class="note">כדי להשתמש בפרויקטים צריך לעדכן פעם אחת את הכללים במאגר הנתונים. שאר האפליקציה עובדת כרגיל.</div>' : ''}${T[S.tab]()}</main>
       <nav>${[['today', 'היום'], ['report', 'שעות'], ['tasks', 'משימות'], ['projs', 'פרויקטים'], ['places', 'מיקומים'], ['emps', 'עובדים'], ['sett', 'הגדרות']].map(([k, t]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}${k === 'tasks' && nw ? ` <span class="dot">${nw}</span>` : ''}</button>`).join('')}</nav>`;
   }
   function mToday() {
@@ -622,13 +623,13 @@ window.App = function (root, N, C) {
       const o = D.checks[id] = { ...D.checks[id] }; if (s) o[k] = { s, by: ses.uid }; else delete o[k]; paint(); return mw(P); },
     addpl: () => open('place', ''), pledit: v => open('place', v), pldel: v => open('pldel', v), link: v => open('link', v), placek: v => open('placek', v),
     pldelok: v => mw({ [`places/${v}`]: null, ...(ses.role === 'mgr' ? Object.fromEntries(taskList().filter(t => t.loc === v).map(t => [`tasks/${t.id}/loc`, null])) : {}) }, 'המיקום נמחק'),
-    sendpl: v => { const x = D.places[v]; if (x) wa(plText(x)); }, sendmany: () => open('sendmany'),
+    sendpl: v => { const x = D.places[v]; if (x) wa(plText(x)); }, sharepl: v => { const x = D.places[v]; if (x) N.share(plText(x)); }, sendmany: () => open('sendmany'),
     sendother: () => { const L = pickedPl(); if (L.length) { N.share(L.map(plText).join('\n\n')); close(); } },
     geo: async () => { const g = root.querySelector('[data-geo]'), f = root.querySelector('[data-f=place]'); g.textContent = 'מאתר מיקום…';
       try { const l = await (window.__geo || realGeo)(0); if (!root.contains(f)) return; f.where.value = l.lat.toFixed(6) + ', ' + l.lng.toFixed(6); g.textContent = l.acc > 60 ? `נמצא, אבל בדיוק של ${l.acc} מטר בלבד. כדאי לצאת לשטח פתוח ולנסות שוב.` : 'המיקום נקלט. לוחצים ״שמירה״.'; } catch (e) { g.textContent = 'לא הצלחנו לאתר. צריך לאשר גישה למיקום בטלפון, או לכתוב כתובת.'; } },
     newreq: () => open('newreq'), reqdel: v => open('reqdel', v), give: v => open('give', v), reqno: v => open('reqno', v),
     reqdelok: v => { S.dlg = null; paint(); const p = `requests/${ses.uid}/${v}`; push('ביטול משימה', { [p]: null }, [p, null]); toast('המשימה בוטלה'); },
-    addsub: v => open('addsub', v), addproj: v => S.rules ? toast('קודם צריך לעדכן את הכללים ב־Firebase.') : open('addproj', v), projedit: v => open('projedit', v), projoff: v => open('projoff', v), projdel: v => { open('projdel', v); if (!allLoaded()) loadAll().then(() => { if (S.dlg && S.dlg[0] === 'projdel' && S.dlg[1] === v) paint(); }); },
+    addsub: v => open('addsub', v), addproj: v => S.rules ? toast('קודם צריך לעדכן את הכללים במאגר הנתונים.') : open('addproj', v), projedit: v => open('projedit', v), projoff: v => open('projoff', v), projdel: v => { open('projdel', v); if (!allLoaded()) loadAll().then(() => { if (S.dlg && S.dlg[0] === 'projdel' && S.dlg[1] === v) paint(); }); },
     projdelok: async v => { const x = root.querySelector('.dlg .err'), B = root.querySelectorAll('.dlg button'); x.textContent = 'מוחק…'; B.forEach(b => { b.disabled = true; });
       try { const L = [v, ...subs(v, true).map(k => k.id)].map(k => [D.codes[k], k]), P = await delProj(v); if (await mw(P, 'נמחק')) { L.forEach(([c, k]) => drop(c, k).catch(() => { })); return; } } catch (e) { x.textContent = MSG[e.message] || MSG.srv; } B.forEach(b => { b.disabled = false; }); }, plink: v => open('plink', v), asg: v => open('asg', v),
     projback: v => mw({ [`projects/${v}/active`]: true, [`projects/${v}/byp`]: null, ...Object.assign({}, ...subs(v, true).filter(x => x.byp).map(x => ({ [`projects/${x.id}/active`]: true, [`projects/${x.id}/byp`]: null }))) }, D.projs[v].parent ? 'הוחזר' : 'הפרויקט נפתח מחדש'),
@@ -682,7 +683,7 @@ window.App = function (root, N, C) {
       let r = await auth(nw ? 'signUp' : 'signInWithPassword', q); const m = r.b && r.b.error && r.b.error.message || '';
       if (nw && /EMAIL_EXISTS/.test(m)) r = await auth('signInWithPassword', q); // הרשמה שנקטעה באמצע
       const back = t => { const k = f.email.value; fe(t); root.querySelector('[name=email]').value = k; };
-      if (r.s !== 200) return back(!r.s ? MSG.net : /OPERATION_NOT_ALLOWED|CONFIGURATION/.test(m) ? 'צריך להפעיל Email/Password ב־Firebase (שלב 1 במדריך).' : /WEAK/.test(m) ? 'הסיסמה קצרה מדי.' : 'האימייל או הסיסמה לא נכונים.');
+      if (r.s !== 200) return back(!r.s ? MSG.net : /OPERATION_NOT_ALLOWED|CONFIGURATION/.test(m) ? 'הכניסה עם סיסמה עוד לא הופעלה במאגר הנתונים.' : /WEAK/.test(m) ? 'הסיסמה קצרה מדי.' : 'האימייל או הסיסמה לא נכונים.');
       setSes(r.b);
       try { if (nw) { try { await db('PUT', 'meta/manager', ses.uid); } catch (e) { if (e.message !== 'denied') throw e; } } document.activeElement.blur(); await enter(); }
       catch (e) { ses = null; back(e.message === 'noemp' || e.message === 'denied' ? 'החשבון הזה לא מוגדר כמנהל.' : MSG[e.message] || MSG.srv); } },
@@ -738,6 +739,9 @@ window.App = function (root, N, C) {
   root.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && root.contains(b) && b.dataset.a) { e.preventDefault(); A[b.dataset.a](b.dataset.v, b); } else if (e.target.classList.contains('ov')) close(); });
   root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.name === 'item') { e.preventDefault(); if (e.target.value.trim()) { const n = e.target.closest('.itr').nextElementSibling; if (n) n.querySelector('input').focus(); else A.itadd(); } } });
   root.addEventListener('input', e => { if (e.target.name === 'q') filterPl(); });
+  // הודעות הבדיקה של הדפדפן מופיעות בשפת הטלפון, ולכן כותבים אותן כאן בעברית
+  root.addEventListener('invalid', e => { const v = e.target.validity; e.target.setCustomValidity(''); if (!e.target.validity.valid) e.target.setCustomValidity(v.valueMissing ? 'צריך למלא את השדה הזה.' : v.typeMismatch ? 'הכתובת לא נכונה.' : v.rangeUnderflow || v.rangeOverflow || v.badInput ? 'המספר לא מתאים.' : 'הערך לא מתאים.'); }, true);
+  for (const k of ['input', 'change']) root.addEventListener(k, e => { if (e.target.setCustomValidity) e.target.setCustomValidity(''); }, true);
   root.addEventListener('submit', e => { e.preventDefault(); F[e.target.dataset.f](e.target, e.submitter && e.submitter.value); });
   const tick = setInterval(() => { root.querySelectorAll('[data-clock]').forEach(c => { c.textContent = hms(now()); }); const x = root.querySelector('[data-tot]'); if (x && ses) x.textContent = durS(todayMs(ses.uid)); }, 1000);
   setInterval(() => { if (S.scr === 'main' && !document.hidden) draw(); }, 30000);
