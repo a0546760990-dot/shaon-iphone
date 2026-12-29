@@ -19,7 +19,7 @@ body{margin:0;background:#f3f3f4}
 .app input,.app select{display:block;width:100%;font:inherit;font-size:17px;color:inherit;background:#fff;border:1px solid #9fb0a7;border-radius:10px;padding:10px 12px;margin-top:4px;min-height:46px}
 /* כרטיס הניקוב */
 .app .punch{text-align:center;padding:22px 16px 18px}
-.app .clock{font-size:60px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-1px;direction:ltr}
+.app .clock{font-size:clamp(46px,15vw,60px);line-height:1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-1px;direction:ltr}
 .app .big{width:184px;height:184px;border-radius:50%;font-size:30px;font-weight:700;color:#fff;margin:20px auto 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--in);box-shadow:0 0 0 8px var(--insoft)}
 .app .big img{width:92px;height:auto;display:block;pointer-events:none}
 .app .brand{display:flex;align-items:center;gap:10px;color:var(--brand);font-weight:800;font-size:19px;line-height:1.1}.app .brand img{height:34px;width:auto}.app .brand small{display:block;color:var(--ink);font-weight:500;font-size:12px}
@@ -74,3 +74,4 @@ textarea{border:1px solid #9fb0a7;border-radius:10px;padding:10px;font-size:16px
 .app .lnk{display:inline-block;padding:12px 14px;color:var(--ink);font-weight:600}
 .app .codein{font-size:22px;font-weight:700;text-align:center;min-height:56px}
 .app .grid .card.hot{border-inline-start:6px solid var(--out)}.app .grid .ch{display:flex;flex-wrap:wrap;gap:6px}
+.app .with{margin:6px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}

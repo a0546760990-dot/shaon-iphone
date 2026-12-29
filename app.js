@@ -1,12 +1,14 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 8; // זהה למספר ב־version.txt
+  const VER = 9; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:40', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
   const now = () => Date.now(), p2 = n => String(n).padStart(2, '0');
   const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; }, ym = t => ymd(t).slice(0, 7);
   const hm = t => { const d = new Date(t); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+  const hms = t => hm(t) + ':' + p2(new Date(t).getSeconds());
+  const durS = ms => { const x = Math.max(0, Math.floor(ms / 1000)); return Math.floor(x / 3600) + ':' + p2(Math.floor(x / 60) % 60) + ':' + p2(x % 60); };
   const dur = ms => { const m = Math.max(0, Math.round(ms / MIN)); return Math.floor(m / 60) + ':' + p2(m % 60); };
   const dayName = s => DAYS[new Date(s + 'T12:00').getDay()], dm = s => s.slice(8) + '.' + s.slice(5, 7), mName = m => MON[+m.slice(5) - 1] + ' ' + m.slice(0, 4);
   const addM = (m, n) => { const d = new Date(+m.slice(0, 4), +m.slice(5) - 1 + n, 1); return ym(+d); };
@@ -62,6 +64,7 @@ window.App = function (root, N, C) {
   const net = s => s.out ? s.out - s.in - (cfg().deduct ? s.brkMs || 0 : 0) : isOpen(s) ? now() - s.in - (cfg().deduct ? brk(s) : 0) : 0;
   const late = s => !s.edited && ((s.inSent && s.inSent - s.in > 10 * MIN) || (s.outSent && s.outSent - s.out > 10 * MIN));
   const recent = u => [...shiftsOf(u, addM(ym(now()), -1)), ...shiftsOf(u, ym(now()))];
+  const todayMs = u => { const t = ymd(now()), o = openOf(u); return recent(u).filter(s => ymd(s.in) === t || (o && s.id === o.id)).reduce((n, s) => n + net(s), 0); };
   const openOf = u => recent(u).filter(isOpen).pop();
   function sum(u, m) { const L = shiftsOf(u, m), A = absOf(u, m).filter(a => a.status === 'approved');
     return { ms: L.filter(s => s.out).reduce((n, s) => n + net(s), 0), brk: L.reduce((n, s) => n + (s.out ? s.brkMs || 0 : 0), 0), days: new Set(L.map(s => ymd(s.in))).size, vac: A.filter(a => a.type === 'vacation').length, sick: A.filter(a => a.type === 'sick').length, miss: L.filter(s => !s.out && !isOpen(s)).length }; }
@@ -75,7 +78,7 @@ window.App = function (root, N, C) {
   const projs = all => Object.entries(D.projs || {}).filter(([, p]) => !p.parent && (all || p.active)).map(([id, p]) => ({ id, ...p })).sort((a, b) => a.name.localeCompare(b.name, 'he'));
   const pName = id => { const p = (D.projs || {})[id] || {}; return (p.parent ? pName(p.parent) + ', ' : '') + (p.name || 'ללא פרויקט'); };
   const reqList = p => Object.entries((D.reqs || {})[p] || {}).map(([id, q]) => ({ id, p, ...q })).sort((a, b) => (b.created || 0) - (a.created || 0));
-  const inbox = () => Object.keys(D.projs || {}).flatMap(reqList).filter(q => q.status === 'new').sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || a.created - b.created);
+  const inbox = () => Object.keys(D.projs || {}).filter(p => (D.projs[main(p)] || {}).active).flatMap(reqList).filter(q => q.status === 'new').sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || a.created - b.created);
   const asgOf = u => Object.entries((D.asg || {})[u] || {}).map(([k, a]) => ({ k, ...a })).sort((a, b) => a.t - b.t);
   const projAt = (u, t) => { let p = ''; for (const a of asgOf(u)) if (a.t <= t) p = a.p; return p; };
   // מחלק משמרת סגורה בין פרויקטים לפי השיבוץ. ההפסקה מתחלקת באופן יחסי, כך שהסכום תמיד שווה לשעות המשמרת
@@ -91,7 +94,8 @@ window.App = function (root, N, C) {
   const allLoaded = () => allMonths().every(m => D.shifts[m]);
   const loadAll = () => Promise.all(allMonths().filter(m => !D.shifts[m]).map(loadMonth)).then(() => { save(); draw(); }, () => { });
   const taskList = () => Object.entries(D.tasks || {}).map(([id, t]) => ({ id, ...t })).sort((a, b) => (b.created || 0) - (a.created || 0));
-  const myTasks = () => taskList().filter(t => forU(t, ses.uid));
+  const myTasks = () => taskList().filter(t => forU(t, ses.uid) && !t.off);
+  const solo = t => t.scope !== 'all' && t.scope !== 'some'; // משימה אישית של עובד אחד
   const tst = (u, id) => ((D.ts || {})[u] || {})[id] || {};
   const fmtLoc = l => l ? l.lat.toFixed(5) + ',' + l.lng.toFixed(5) : '';
   const mapLink = (l, t) => l ? `<a href="https://www.google.com/maps?q=${l.lat},${l.lng}" target="_blank" rel="noopener">${t}</a>` : '';
@@ -104,6 +108,19 @@ window.App = function (root, N, C) {
     const [s, a] = await Promise.all([db('GET', `shifts/${m}${suf}`), db('GET', `absences/${m}${suf}`)]);
     if (ses.role === 'emp' && out.length) return;
     D.shifts[m] = suf ? { [ses.uid]: s || {} } : s || {}; D.abs[m] = suf ? { [ses.uid]: a || {} } : a || {};
+  }
+  // לעובד אין גישה לרשימת העובדים, ולכן השמות של מי שאיתו נשמרים בתוך המשימה. כאן הם מתעדכנים אחרי כל שינוי
+  // off: הפרויקט של המשימה סגור, והיא לא מוצגת לעובדים עד שפותחים אותו
+  async function heal() {
+    if (S.rules) return; const P = {}, E = actives(), key = o => JSON.stringify(Object.entries(o || {}).sort());
+    for (const t of taskList()) {
+      const names = solo(t) ? null : Object.fromEntries(E.filter(e => forU(t, e.u)).map(e => [e.u, e.name])), off = !!D.projs[t.proj] && !(D.projs[main(t.proj)] || {}).active;
+      if (key(names) !== key(t.names)) P[`tasks/${t.id}/names`] = names;
+      if (off !== !!t.off) P[`tasks/${t.id}/off`] = off || null;
+    }
+    if (!Object.keys(P).length) return;
+    await db('PATCH', '', P);
+    for (const k in P) { const [, id, f] = k.split('/'); if (P[k] === null) delete D.tasks[id][f]; else D.tasks[id][f] = P[k]; }
   }
   let rl = null;
   function refresh() { return rl || (rl = doRefresh().finally(() => { rl = null; })); }
@@ -123,11 +140,11 @@ window.App = function (root, N, C) {
         await flush();
         const [me, st, tk, ts] = await Promise.all([db('GET', 'employees/' + ses.uid), db('GET', 'settings'), opt('tasks'), opt('taskState/' + ses.uid)]);
         if (!me || !me.active) return logout('החשבון הושבת על ידי המנהל.');
-        D.me = me; D.set = st || DEF; D.tasks = tk || {}; D.ts = { [ses.uid]: ts || {} };
+        D.me = me; D.set = st || DEF; D.tasks = Object.fromEntries(Object.entries(tk || {}).filter(([, t]) => forU(t, ses.uid))); D.ts = { [ses.uid]: ts || {} };
       } else {
         const [em, st, co, tk, ts] = await Promise.all([db('GET', 'employees'), db('GET', 'settings'), db('GET', 'codes'), db('GET', 'tasks'), db('GET', 'taskState')]);
         S.rules = false; const [pj, rq, ag] = await Promise.all([opt('projects'), opt('requests'), opt('assign')]); D.projs = pj || {}; D.reqs = rq || {}; D.asg = ag || {};
-        D.emps = em || {}; D.set = st || DEF; D.codes = co || {}; D.tasks = tk || {}; D.ts = ts || {};
+        D.emps = em || {}; D.set = st || DEF; D.codes = co || {}; D.tasks = tk || {}; D.ts = ts || {}; await heal();
       }
       await Promise.all([...new Set([c, addM(c, -1), S.month])].map(loadMonth));
       S.online = true; save();
@@ -219,7 +236,7 @@ window.App = function (root, N, C) {
       ${d.length ? `<h2>הסתיימו</h2>${d.map(card).join('')}` : ''}<p style="margin-top:16px">${N.web ? '' : pin()} ${btn('logout', 'יציאה מהפרויקט', 'link')}</p></main>`;
   }
   function emp() {
-    const u = ses.uid, o = openOf(u), c = ym(now()), t = ymd(now()), today = recent(u).filter(s => ymd(s.in) === t || s === o), tot = today.reduce((n, s) => n + net(s), 0);
+    const u = ses.uid, o = openOf(u), c = ym(now()), t = ymd(now());
     const miss = recent(u).filter(s => !s.out && !isOpen(s)).pop(), L = shiftsOf(u, S.month), A = absOf(u, S.month), q = sum(u, S.month);
     const n = new Date(+S.month.slice(0, 4), +S.month.slice(5), 0).getDate(), w = new Set(L.map(s => ymd(s.in))), v = new Set(A.map(a => a.d));
     let slots = ''; for (let i = 1; i <= n; i++) { const d = S.month + '-' + p2(i); slots += `<div class="slot ${w.has(d) ? 'w' : v.has(d) ? 'v' : ''} ${d === t ? 't' : ''}">${i}</div>`; }
@@ -228,11 +245,11 @@ window.App = function (root, N, C) {
       ${out.length && !S.online ? `<div class="note">אין אינטרנט. השעה נשמרה בטלפון ותישלח כשהאפליקציה פתוחה ויש חיבור.</div>` : ''}
       ${miss ? `<div class="note">ב־${dm(ymd(miss.in))} לא נרשמה יציאה. בקשו מהמנהל לתקן.</div>` : ''}
       ${canEdit() ? `<div class="note">המנהל פתח לך הרשאה לעדכן שעות ${D.me.editUntil >= FAR ? 'עד שיסגור אותה' : 'עד ' + hm(D.me.editUntil) + ' ב־' + dm(ymd(D.me.editUntil))}. לחיצה על שורה למטה פותחת אותה לתיקון.</div>` : ''}
-      <section class="card punch"><div class="clock" data-clock>${hm(now())}</div>
+      <section class="card punch"><div class="clock" data-clock>${hms(now())}</div>
         <button type="button" class="big ${o ? 'o' : ''}" data-a="${o ? 'askout' : 'in'}"><img src="roof-white.png" alt="">${o ? 'יציאה' : 'כניסה'}</button>
         <div>${o ? (o.brkStart ? tag('brk', 'בהפסקה מ־' + hm(o.brkStart)) : tag('in', 'בעבודה מ־' + hm(o.in))) : tag('', 'לא במשמרת')}</div>
         ${(D.me || {}).projName ? `<p style="margin:12px 0 0">הפרויקט שלך עכשיו: <b>${esc(D.me.projName)}</b></p>` : ''}
-        <p style="margin:10px 0 0">היום: <b class="num" data-tot>${dur(tot)}</b> שעות</p>
+        <p style="margin:10px 0 0">היום: <b class="num" data-tot>${durS(todayMs(u))}</b> שעות</p>
         ${o ? `<div style="margin-top:12px">${o.brkStart ? btn('brkend', 'סיום הפסקה', 'sec full') : btn('brk', 'יציאה להפסקה', 'sec full')}</div>` : ''}</section>
       ${taskView()}
       <h2>השעות שלי</h2>${monthBar(canEdit() ? btn('add', 'הוספת משמרת', 'sec') : '')}
@@ -250,14 +267,14 @@ window.App = function (root, N, C) {
   }
   function taskView() {
     const L = myTasks(), u = ses.uid, o = L.filter(t => !tst(u, t.id).done), d = L.filter(t => tst(u, t.id).done).slice(0, 5);
-    const row = t => { const st = tst(u, t.id), nw = !st.seen;
-      return `<div class="card tk"><h3>${esc(t.title)} ${nw ? tag('bad', 'חדש') : ''} ${t.scope === 'all' ? tag('', 'לכולם') : tag('brk', 'אישית')}</h3>${t.projName ? `<p style="margin:4px 0"><b>${esc(t.projName)}</b>${t.place ? ', ' + esc(t.place) : ''}</p>` : ''}${t.note ? `<p style="margin:4px 0">${esc(t.note)}</p>` : ''}${t.due ? `<p class="mut" style="margin:4px 0">להשלים עד ${dm(ymd(t.due))}</p>` : ''}${st.done ? `<p class="mut" style="margin:4px 0">בוצע ב־${dm(ymd(st.done))} ${hm(st.done)}</p>${btn('taskundo', 'ביטול סימון', 'link', t.id)}` : btn('taskdone', 'סימון כבוצע', 'btn full', t.id)}</div>`; };
+    const row = t => { const st = tst(u, t.id), nw = !st.seen, W = Object.entries(t.names || {}).filter(([k]) => k !== u).map(([, n]) => n);
+      return `<div class="card tk"><h3>${esc(t.title)} ${nw ? tag('bad', 'חדש') : ''} ${t.scope === 'all' ? tag('', 'לכולם') : solo(t) ? tag('brk', 'אישית') : tag('', 'משותפת')}</h3>${solo(t) ? '<p class="mut" style="margin:4px 0">רק לך. שאר העובדים לא רואים אותה.</p>' : W.length ? `<p class="with"><b>איתך במשימה:</b> ${W.map(n => tag('', esc(n))).join(' ')}</p>` : ''}${t.projName ? `<p style="margin:4px 0"><b>${esc(t.projName)}</b>${t.place ? ', ' + esc(t.place) : ''}</p>` : ''}${t.note ? `<p style="margin:4px 0">${esc(t.note)}</p>` : ''}${t.due ? `<p class="mut" style="margin:4px 0">להשלים עד ${dm(ymd(t.due))}</p>` : ''}${st.done ? `<p class="mut" style="margin:4px 0">בוצע ב־${dm(ymd(st.done))} ${hm(st.done)}</p>${btn('taskundo', 'ביטול סימון', 'link', t.id)}` : btn('taskdone', 'סימון כבוצע', 'btn full', t.id)}</div>`; };
     return `<h2>משימות ${o.length ? tag('bad', o.length + ' פתוחות') : ''}</h2>${L.length ? o.map(row).join('') + (d.length ? `<p class="mut">בוצעו לאחרונה</p>` + d.map(row).join('') : '') : '<div class="card mut">אין משימות כרגע.</div>'}`;
   }
   const actives = () => Object.entries(D.emps).filter(([, e]) => e.active).map(([u, e]) => ({ u, ...e })).sort((a, b) => a.name.localeCompare(b.name, 'he'));
   function mgr() {
     const T = { today: mToday, report: mReport, emps: mEmps, tasks: mTasks, projs: mProjs, sett: mSet }, nw = inbox().length;
-    return `<header><div>${BR}<h1 style="margin-top:6px">${{ today: 'היום, יום ' + dayName(ymd(now())) + ' ' + dm(ymd(now())), report: S.emp ? esc((D.emps[S.emp] || {}).name) : S.pj != null ? esc(pName(S.pj)) : 'שעות החודש', emps: 'עובדים', tasks: S.tp != null ? esc(S.tp ? pName(S.tp) : 'משימות כלליות') : 'משימות', projs: 'פרויקטים', sett: 'הגדרות' }[S.tab]}</h1></div><span class="num" style="font-weight:700;font-size:20px" data-clock>${hm(now())}</span></header>
+    return `<header><div>${BR}<h1 style="margin-top:6px">${{ today: 'היום, יום ' + dayName(ymd(now())) + ' ' + dm(ymd(now())), report: S.emp ? esc((D.emps[S.emp] || {}).name) : S.pj != null ? esc(pName(S.pj)) : 'שעות החודש', emps: 'עובדים', tasks: S.tp != null ? esc(S.tp ? pName(S.tp) : 'משימות כלליות') : 'משימות', projs: 'פרויקטים', sett: 'הגדרות' }[S.tab]}</h1></div><span class="num" style="font-weight:700;font-size:20px" data-clock>${hms(now())}</span></header>
       <main>${S.online ? '' : `<div class="note">אין חיבור כרגע. מוצגים הנתונים האחרונים שנשמרו.</div>`}${S.rules ? '<div class="note">כדי להשתמש בפרויקטים צריך לעדכן פעם אחת את הכללים ב־Firebase. שאר האפליקציה עובדת כרגיל.</div>' : ''}${T[S.tab]()}</main>
       <nav>${[['today', 'היום'], ['report', 'שעות'], ['tasks', 'משימות'], ['projs', 'פרויקטים'], ['emps', 'עובדים'], ['sett', 'הגדרות']].map(([k, t]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}${k === 'tasks' && nw ? ` <span class="dot">${nw}</span>` : ''}</button>`).join('')}</nav>`;
   }
@@ -296,10 +313,11 @@ window.App = function (root, N, C) {
     const L = projs(), off = projs(true).filter(p => !p.active), E = actives(), free = E.filter(e => !(D.projs[projAt(e.u, now())] || {}).active);
     return `<div class="bar">${btn('addproj', 'הוספת פרויקט')}</div>${L.map(p => { const W = E.filter(e => projAt(e.u, now()) === p.id), o = [p.id, ...subs(p.id).map(x => x.id)].flatMap(reqList).filter(q => !q.done && q.status !== 'no').length;
       return `<div class="card tk"><h3>${esc(p.name)}</h3><p class="mut" style="margin:4px 0">${p.contact ? 'מנהל עבודה: ' + esc(p.contact) + ' · ' : ''}${o === 1 ? 'משימה פתוחה אחת' : o ? o + ' משימות פתוחות' : 'אין משימות פתוחות'}</p><div class="ch">${W.map(e => tag('in', esc(e.name))).join('') || '<span class="mut">אף עובד לא משובץ כרגע.</span>'}</div>
-        <div class="bar" style="margin:12px 0 0">${btn('asg', 'שיבוץ עובדים', 'btn', p.id)}${btn('opentp', 'משימות' + (o ? ' (' + o + ')' : ''), 'sec', p.id)}${btn('plink', 'שליחת האפליקציה', 'sec', p.id)}${btn('projedit', 'עריכה', 'sec', p.id)}</div>
-        <p style="margin:16px 0 4px"><b>אחראים לפי מקום</b> ${btn('addsub', 'הוספת אחראי או אחראית', 'link', p.id)}</p>${subs(p.id, true).length ? `<div class="rows">${subs(p.id, true).map(x => `<div class="row"><span class="g"><b>${esc(x.name)}</b>${x.contact ? `<br><span class="mut">${esc(x.contact)}</span>` : ''}</span>${x.active ? btn('plink', 'שליחה', 'sec', x.id) + btn('projedit', 'עריכה', 'sec', x.id) : tag('', 'הוסר') + btn('projback', 'החזרה', 'sec', x.id)}</div>`).join('')}</div>` : '<p class="mut" style="margin:0">כשיש כמה מקומות בפרויקט, למשל כמה מקלטים, מוסיפים אחראי לכל מקום. כל אחד מקבל קישור משלו ורואה רק את מה ששלח.</p>'}</div>`; }).join('') || '<div class="card mut">מוסיפים כאן כל מקום שעובדים בו, למשל ״בית הכנסת״. לכל פרויקט יש קישור אישי ששולחים למנהל העבודה.</div>'}
+        <div class="bar" style="margin:12px 0 0">${btn('asg', 'שיבוץ עובדים', 'btn', p.id)}${btn('opentp', 'משימות' + (o ? ' (' + o + ')' : ''), 'sec', p.id)}${btn('plink', 'שליחת האפליקציה', 'sec', p.id)}</div>
+        <div class="bar" style="margin:8px 0 0">${btn('projedit', 'שינוי שם ופרטים', 'sec', p.id)}${btn('projoff', 'סגירה', 'sec', p.id)}${btn('projdel', 'מחיקה', 'sec dan', p.id)}</div>
+        <p style="margin:16px 0 4px"><b>אחראים לפי מקום</b> ${btn('addsub', 'הוספת אחראי או אחראית', 'link', p.id)}</p>${subs(p.id, true).length ? `<div class="rows">${subs(p.id, true).map(x => `<div class="row"><span class="g"><b>${esc(x.name)}</b>${x.contact ? `<br><span class="mut">${esc(x.contact)}</span>` : ''}</span>${x.active ? btn('plink', 'שליחה', 'sec', x.id) + btn('projedit', 'עריכה', 'sec', x.id) : tag('', 'סגור') + btn('projback', 'פתיחה', 'sec', x.id)}${btn('projdel', 'מחיקה', 'sec dan', x.id)}</div>`).join('')}</div>` : '<p class="mut" style="margin:0">כשיש כמה מקומות בפרויקט, למשל כמה מקלטים, מוסיפים אחראי לכל מקום. כל אחד מקבל קישור משלו ורואה רק את מה ששלח.</p>'}</div>`; }).join('') || '<div class="card mut">מוסיפים כאן כל מקום שעובדים בו, למשל ״בית הכנסת״. לכל פרויקט יש קישור אישי ששולחים למנהל העבודה.</div>'}
       ${L.length && free.length ? `<h2>לא משובצים לפרויקט</h2><div class="card"><div class="ch" style="display:flex;flex-wrap:wrap;gap:6px">${free.map(e => tag('', esc(e.name))).join('')}</div></div>` : ''}
-      ${off.length ? `<h2>פרויקטים שנסגרו</h2><p class="mut">השעות שלהם נשמרות.</p><div class="rows">${off.map(p => `<div class="row"><span class="g">${esc(p.name)}</span>${btn('projback', 'פתיחה מחדש', 'sec', p.id)}</div>`).join('')}</div>` : ''}`;
+      ${off.length ? `<h2>פרויקטים שנסגרו</h2><p class="mut">השעות והמשימות שלהם נשמרות. העובדים לא רואים אותם.</p><div class="rows">${off.map(p => `<div class="row"><span class="g">${esc(p.name)}</span>${btn('projback', 'פתיחה מחדש', 'sec', p.id)}${btn('projdel', 'מחיקה', 'sec dan', p.id)}</div>`).join('')}</div>` : ''}`;
   }
   function mEmps() {
     const off = Object.entries(D.emps).filter(([, e]) => !e.active);
@@ -308,7 +326,7 @@ window.App = function (root, N, C) {
   }
   const reqCard = q => `<div class="card tk new"><h3>${esc(q.title)} ${q.urgent ? tag('bad', 'דחוף') : ''}</h3><p style="margin:4px 0"><b>${esc(pName(q.p))}</b>${D.projs[q.p].contact ? ' · ' + esc(D.projs[q.p].contact) : ''} <span class="mut num">${when(q.created || now())}</span></p>${rBody(q)}<div class="bar" style="margin:12px 0 0">${btn('give', 'חלוקה לעובדים', 'btn', q.p + '|' + q.id)}${btn('reqno', 'לא לביצוע', 'sec', q.p + '|' + q.id)}</div></div>`;
   const taskCard = t => { const E = actives(); const R = E.filter(e => forU(t, e.u)), seen = R.filter(e => tst(e.u, t.id).seen).length, done = R.filter(e => tst(e.u, t.id).done).length;
-      return `<div class="card tk"><h3>${esc(t.title)} ${t.scope === 'all' ? tag('', 'כללית') : ''}${t.projName ? tag('brk', esc(t.projName)) : ''}</h3>${t.place ? `<p style="margin:4px 0"><b>איפה:</b> ${esc(t.place)}</p>` : ''}${t.note ? `<p style="margin:4px 0">${esc(t.note)}</p>` : ''}<p class="mut" style="margin:4px 0">נוצרה ${dm(ymd(t.created || now()))}${t.due ? ', עד ' + dm(ymd(t.due)) : ''} · ראו ${seen} מתוך ${R.length} · בוצע ${done} מתוך ${R.length}</p>
+      return `<div class="card tk"><h3>${esc(t.title)} ${t.scope === 'all' ? tag('', 'כללית') : solo(t) ? tag('', 'אישית') : tag('', 'משותפת')}${t.projName ? tag('brk', esc(t.projName)) : ''}</h3>${t.place ? `<p style="margin:4px 0"><b>איפה:</b> ${esc(t.place)}</p>` : ''}${t.note ? `<p style="margin:4px 0">${esc(t.note)}</p>` : ''}<p class="mut" style="margin:4px 0">נוצרה ${dm(ymd(t.created || now()))}${t.due ? ', עד ' + dm(ymd(t.due)) : ''} · ראו ${seen} מתוך ${R.length} · בוצע ${done} מתוך ${R.length}</p>
         <div class="ch">${R.map(e => { const s = tst(e.u, t.id); return `<span class="tag ${s.done ? 'in' : s.seen ? 'brk' : 'bad'}">${esc(e.name)}: ${s.done ? 'בוצע' : s.seen ? 'ראה' : 'לא ראה'}</span>`; }).join('') || '<span class="mut">אין עובדים פעילים.</span>'}</div>
         <div style="margin-top:8px">${btn('taskedit', 'עריכה', 'sec', t.id)} ${btn('taskdel', 'מחיקה', 'link dan', t.id)}</div></div>`; };
   const tProj = t => t.proj && D.projs[t.proj] ? main(t.proj) : '';
@@ -317,7 +335,7 @@ window.App = function (root, N, C) {
   function mTasks() {
     if (S.tp != null) { const q = tasksOf(S.tp), sec = (t, L, f, c) => L.length ? `<h2>${t} ${tag(c, L.length)}</h2>${L.map(f).join('')}` : '';
       return `${btn('back', 'חזרה לכל המשימות', 'link')}<div class="bar">${btn('newtask', 'משימה חדשה', 'btn', S.tp)}</div>${sec('חדשות מהפרויקט', q.nw, reqCard, 'bad')}${sec('פתוחות', q.open, taskCard, 'brk')}${sec('בוצעו', q.done.slice(0, 30), taskCard, 'ok')}${q.nw.length + q.open.length + q.done.length ? '' : '<div class="card mut">אין כאן משימות. לוחצים על ״משימה חדשה״.</div>'}`; }
-    const I = inbox(), P = [...projs(true).filter(p => p.active || tasksOf(p.id).nw.length + tasksOf(p.id).open.length).map(p => [p.id, p.name]), ['', 'כללי, ללא פרויקט']];
+    const I = inbox(), P = [...projs().map(p => [p.id, p.name]), ['', 'כללי, ללא פרויקט']];
     return `<div class="bar">${btn('newtask', 'משימה חדשה')}</div><div class="grid">${P.map(([id, name]) => { const q = tasksOf(id);
       return `<button type="button" class="card ${q.nw.length ? 'hot' : q.open.length ? 'brk' : ''}" data-a="opentp" data-v="${id}"><span class="nm">${esc(name)}</span><span class="ch">${q.nw.length ? tag('bad', q.nw.length === 1 ? 'חדשה אחת' : q.nw.length + ' חדשות') : ''}${q.open.length ? tag('brk', q.open.length === 1 ? 'פתוחה אחת' : q.open.length + ' פתוחות') : ''}${q.done.length ? tag('ok', q.done.length === 1 ? 'בוצעה אחת' : q.done.length + ' בוצעו') : ''}${q.nw.length + q.open.length + q.done.length ? '' : '<span class="mut">אין משימות</span>'}</span></button>`; }).join('')}</div>
       ${I.length ? `<h2>מחכות לחלוקה ${tag('bad', I.length)}</h2>${I.map(reqCard).join('')}` : ''}`;
@@ -332,7 +350,7 @@ window.App = function (root, N, C) {
   // ---------- חלונות ----------
   const cancel = btn('close', 'ביטול', 'sec'), sbm = t => `<div class="err" role="alert"></div><div class="act"><button class="btn">${t}</button>${cancel}</div>`;
   const absForm = `<label>סוג<select name="type"><option value="vacation">חופש</option><option value="sick">מחלה</option></select></label><div class="two"><label>מתאריך<input type="date" name="from" required></label><label>עד תאריך<input type="date" name="to" required></label></div>`;
-  const whoF = (t = {}) => `<fieldset><legend>למי</legend><div class="cks"><label><input type="checkbox" name="all" value="1"${t.scope === 'all' ? ' checked' : ''}> כל העובדים</label>${actives().map(e => `<label><input type="checkbox" name="who" value="${e.u}"${t.scope && t.scope !== 'all' && forU(t, e.u) ? ' checked' : ''}> ${esc(e.name)}${projAt(e.u, now()) ? ` <small>${esc(pName(projAt(e.u, now())))}</small>` : ''}</label>`).join('')}</div></fieldset>`;
+  const whoF = (t = {}) => `<fieldset><legend>למי</legend><p class="mut" style="margin:0 0 4px">עובד אחד: משימה אישית, רק הוא רואה. כמה עובדים: כל אחד רואה מי איתו.</p><div class="cks"><label><input type="checkbox" name="all" value="1"${t.scope === 'all' ? ' checked' : ''}> כל העובדים</label>${actives().map(e => `<label><input type="checkbox" name="who" value="${e.u}"${t.scope && t.scope !== 'all' && forU(t, e.u) ? ' checked' : ''}> ${esc(e.name)}${projAt(e.u, now()) ? ` <small>${esc(pName(projAt(e.u, now())))}</small>` : ''}</label>`).join('')}</div></fieldset>`;
   const pOpts = (sel, first) => `${first}${projs(true).filter(p => p.active || p.id === sel).map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}`;
   const req = v => { const [p, id] = v.split('|'); return { p, id, ...((D.reqs[p] || {})[id] || {}) }; };
   const codeBox = v => `<label>קוד הכניסה, והסוף של הקישור${v ? '' : ' (לא חובה)'}<input name="pw" autocomplete="off" maxlength="24" value="${esc(v)}" placeholder="למשל: בית הכנסת 24"${v ? ' required' : ''}></label><p class="mut">אפשר לכתוב מה שנוח, בעברית או באנגלית, לפחות 6 תווים. ${v ? 'אחרי שינוי שולחים למנהל העבודה את הקישור החדש. הישן מפסיק לעבוד.' : 'אם משאירים ריק, נוצר קוד לבד.'}</p>`;
@@ -345,8 +363,10 @@ window.App = function (root, N, C) {
     reqno: v => `<form data-f="reqno" data-v="${v}"><h1>לא לביצוע</h1><p>${esc(req(v).title)}</p><label>תשובה לפרויקט (לא חובה)<input name="reply" maxlength="200"></label>${sbm('שליחה')}</form>`,
     addproj: () => `<form data-f="addproj"><h1 style="margin-bottom:12px">פרויקט חדש</h1><label>שם הפרויקט<input name="name" maxlength="40" placeholder="למשל: בית הכנסת" required></label><label>שם מנהל העבודה (לא חובה)<input name="contact" maxlength="40"></label>${codeBox('')}${sbm('הוספה')}</form>`,
     addsub: p => `<form data-f="addsub" data-v="${p}"><h1 style="margin-bottom:12px">אחראי חדש ב${esc(D.projs[p].name)}</h1><label>המקום<input name="name" maxlength="40" placeholder="למשל: מקלט 1" required></label><label>שם האחראי או האחראית<input name="contact" maxlength="40"></label>${codeBox('')}${sbm('הוספה')}</form>`,
-    projedit: p => `<form data-f="projedit" data-v="${p}"><h1 style="margin-bottom:12px">${D.projs[p].parent ? 'עריכת אחראי' : 'עריכת פרויקט'}</h1><label>${D.projs[p].parent ? 'המקום' : 'שם הפרויקט'}<input name="name" maxlength="40" value="${esc(D.projs[p].name)}" required></label><label>${D.projs[p].parent ? 'שם האחראי או האחראית' : 'שם מנהל העבודה'}<input name="contact" maxlength="40" value="${esc(D.projs[p].contact || '')}"></label>${codeBox(D.codes[p] || '')}${sbm('שמירה')}${btn('projoff', D.projs[p].parent ? 'הסרת האחראי' : 'סגירת הפרויקט', 'link dan full', p)}</form>`,
-    projoff: p => D.projs[p].parent ? `<h1>להסיר את ${esc(D.projs[p].name)}?</h1><p>הקישור הזה יפסיק לעבוד. המשימות שכבר נשלחו נשמרות, ואפשר להחזיר.</p><div class="act">${btn('projoffok', 'הסרה', 'btn', p)}${cancel}</div>` : `<h1>לסגור את ${esc(D.projs[p].name)}?</h1><p>מנהל העבודה לא יוכל לשלוח משימות, והעובדים המשובצים ישוחררו מהפרויקט. השעות נשמרות, ואפשר לפתוח מחדש.</p><div class="act">${btn('projoffok', 'סגירת הפרויקט', 'btn', p)}${cancel}</div>`,
+    projedit: p => `<form data-f="projedit" data-v="${p}"><h1 style="margin-bottom:12px">${D.projs[p].parent ? 'עריכת אחראי' : 'עריכת פרויקט'}</h1><label>${D.projs[p].parent ? 'המקום' : 'שם הפרויקט'}<input name="name" maxlength="40" value="${esc(D.projs[p].name)}" required></label><label>${D.projs[p].parent ? 'שם האחראי או האחראית' : 'שם מנהל העבודה'}<input name="contact" maxlength="40" value="${esc(D.projs[p].contact || '')}"></label>${codeBox(D.codes[p] || '')}${sbm('שמירה')}${btn('projoff', D.projs[p].parent ? 'סגירת הגישה' : 'סגירת הפרויקט', 'link full', p)}${btn('projdel', 'מחיקה', 'link dan full', p)}</form>`,
+    projoff: p => D.projs[p].parent ? `<h1>לסגור את ${esc(D.projs[p].name)}?</h1><p>הקישור הזה יפסיק לעבוד. המשימות שכבר נשלחו נשמרות, ואפשר לפתוח מחדש.</p><div class="act">${btn('projoffok', 'סגירה', 'btn', p)}${cancel}</div>` : `<h1>לסגור את ${esc(D.projs[p].name)}?</h1><p>מנהל העבודה לא יוכל לשלוח משימות, העובדים המשובצים ישוחררו מהפרויקט, והמשימות שלו ייעלמו מהטלפונים שלהם. הכול נשמר, ואפשר לפתוח מחדש.</p><div class="act">${btn('projoffok', 'סגירת הפרויקט', 'btn', p)}${cancel}</div>`,
+    projdel: p => { const x = D.projs[p], n = taskList().filter(t => t.proj === p || main(t.proj) === p).length, h = x.parent || !allLoaded() ? 0 : allMonths().reduce((a, m) => a + add(projHours(m)[p]), 0);
+      return `<h1>למחוק את ${esc(pName(p))}?</h1><p>${x.parent ? 'הקישור של האחראי יפסיק לעבוד.' : 'הפרויקט, האחראים והקישורים שלו יימחקו.'} ${n ? (n === 1 ? 'משימה אחת תימחק' : n + ' משימות יימחקו') + ' גם אצל העובדים.' : ''}</p>${x.parent ? '' : `<p>שעות העובדים לא נמחקות, אבל הן יעברו ל״ללא פרויקט״${h ? ` (<b class="num">${dur(h)}</b> שעות)` : ''}.</p>`}<p><b>אי אפשר לשחזר אחרי מחיקה.</b>${x.active ? ' כדי לשמור את הנתונים, עדיף לסגור.' : ''}</p><div class="err" role="alert"></div><div class="act">${btn('projdelok', 'מחיקה', 'btn', p)}${x.active ? btn('projoff', 'סגירה במקום', 'sec', p) : ''}${cancel}</div>`; },
     plink: p => `<h1>האפליקציה של ${esc(pName(p))}</h1><p class="mut" style="margin-top:6px">${D.projs[p].parent ? 'שולחים את הקישור לאחראי או לאחראית על המקום הזה בלבד.' : 'שולחים את הקישור למנהל העבודה בלבד.'} פותחים אותו, מוסיפים למסך הבית ושולחים משימות. אפשר לשנות כאן את הקוד, בעברית או באנגלית.</p>${codeForm(p)}`,
     asg: p => `<form data-f="asg" data-v="${p}"><h1>מי עובד ב${esc(D.projs[p].name)}?</h1><fieldset style="margin-top:12px"><legend>עובדים</legend><div class="cks">${actives().map(e => { const c = projAt(e.u, now()); return `<label><input type="checkbox" name="who" value="${e.u}"${c === p ? ' checked' : ''}> ${esc(e.name)}${c && c !== p ? ` <small>עכשיו ב${esc(pName(c))}</small>` : ''}</label>`; }).join('') || '<span class="mut">עוד אין עובדים.</span>'}</div></fieldset><label>ממתי השעות נספרות לפרויקט<select name="from"><option value="auto">מעכשיו (${hm(now())})</option><option value="day">מתחילת היום</option></select></label><p class="mut">עובד שלא היה היום בשום פרויקט נרשם בכל מקרה מתחילת היום. השיבוץ נשאר גם בימים הבאים, עד שמשנים אותו.</p>${sbm('שמירה')}</form>`,
     out: () => `<h1>לסיים את יום העבודה?</h1><p>תירשם יציאה בשעה ${hm(now())}.</p><div class="act">${btn('out', 'יציאה')}${cancel}</div>`,
@@ -416,6 +436,16 @@ window.App = function (root, N, C) {
     await Promise.all(span6().map(async m => { const s = await db('GET', 'shifts/' + m); for (const u in s || {}) for (const k in s[u]) if (s[u][k].proj === p) P[`shifts/${m}/${u}/${k}/proj`] = w; }));
     return P;
   }
+  // מחיקת פרויקט עם האחראים והמשימות שלו. שעות העובדים נשארות ועוברות ל״ללא פרויקט״
+  async function delProj(p) {
+    const K = new Set([p, ...subs(p, true).map(k => k.id)]), P = {}, [ag, tk, em, ts] = await Promise.all(['assign', 'tasks', 'employees', 'taskState'].map(k => db('GET', k)));
+    for (const k of K) P[`projects/${k}`] = P[`codes/${k}`] = P[`requests/${k}`] = null;
+    for (const id in tk || {}) if (K.has(tk[id].proj)) { P[`tasks/${id}`] = null; for (const u in ts || {}) if (ts[u][id]) P[`taskState/${u}/${id}`] = null; }
+    for (const u in ag || {}) for (const k in ag[u]) if (K.has(ag[u][k].p)) P[`assign/${u}/${k}/p`] = '';
+    for (const u in em || {}) if (K.has(em[u].proj)) P[`employees/${u}/proj`] = P[`employees/${u}/projName`] = null;
+    await Promise.all(span6().map(async m => { const s = await db('GET', 'shifts/' + m); for (const u in s || {}) for (const k in s[u]) if (K.has(s[u][k].proj)) P[`shifts/${m}/${u}/${k}/proj`] = '-'; }));
+    return P;
+  }
   // שומר קוד חדש לעובד או לפרויקט. מחזיר את המזהה העדכני, או null אם לא נשמר
   async function setCode(f, u, x) {
     const pj = D.projs[u], old = D.codes[u] || '', er = f.querySelector('.err'), bs = f.querySelectorAll('button'); if (!x && norm(f.pw.value) === norm(old)) return u;
@@ -453,7 +483,9 @@ window.App = function (root, N, C) {
     by: v => { S.by = v; S.pj = null; paint(); if (v === 'proj') loadAll(); }, openpj: v => { S.pj = v; paint(); window.scrollTo(0, 0); loadAll(); },
     newreq: () => open('newreq'), reqdel: v => open('reqdel', v), give: v => open('give', v), reqno: v => open('reqno', v),
     reqdelok: v => { S.dlg = null; paint(); const p = `requests/${ses.uid}/${v}`; push('ביטול משימה', { [p]: null }, [p, null]); toast('המשימה בוטלה'); },
-    addsub: v => open('addsub', v), addproj: () => S.rules ? toast('קודם צריך לעדכן את הכללים ב־Firebase.') : open('addproj'), projedit: v => open('projedit', v), projoff: v => open('projoff', v), plink: v => open('plink', v), asg: v => open('asg', v),
+    addsub: v => open('addsub', v), addproj: () => S.rules ? toast('קודם צריך לעדכן את הכללים ב־Firebase.') : open('addproj'), projedit: v => open('projedit', v), projoff: v => open('projoff', v), projdel: v => { open('projdel', v); if (!allLoaded()) loadAll().then(() => { if (S.dlg && S.dlg[0] === 'projdel' && S.dlg[1] === v) paint(); }); },
+    projdelok: async v => { const x = root.querySelector('.dlg .err'), B = root.querySelectorAll('.dlg button'); x.textContent = 'מוחק…'; B.forEach(b => { b.disabled = true; });
+      try { const L = [v, ...subs(v, true).map(k => k.id)].map(k => [D.codes[k], k]), P = await delProj(v); if (await mw(P, 'נמחק')) { L.forEach(([c, k]) => drop(c, k).catch(() => { })); return; } } catch (e) { x.textContent = MSG[e.message] || MSG.srv; } B.forEach(b => { b.disabled = false; }); }, plink: v => open('plink', v), asg: v => open('asg', v),
     projback: v => mw({ [`projects/${v}/active`]: true, [`projects/${v}/byp`]: null, ...Object.assign({}, ...subs(v, true).filter(x => x.byp).map(x => ({ [`projects/${x.id}/active`]: true, [`projects/${x.id}/byp`]: null }))) }, D.projs[v].parent ? 'הוחזר' : 'הפרויקט נפתח מחדש'),
     projoffok: v => mw({ [`projects/${v}/active`]: false, ...Object.assign({}, ...subs(v).map(x => ({ [`projects/${x.id}/active`]: false, [`projects/${x.id}/byp`]: true }))), ...Object.assign({}, ...actives().filter(e => projAt(e.u, now()) === v).map(e => assign(e.u, '', now()))) }, D.projs[v].parent ? 'הוסר' : 'הפרויקט נסגר'),
     sharep: v => N.share(`שלום${D.projs[v].contact ? ' ' + D.projs[v].contact : ''}, זו האפליקציה לשליחת הערות ומשימות לאביחי פילו עבור ${pName(v)}:\n${C.projUrl}#${encodeURIComponent(D.codes[v].replace(/\s+/g, '-'))}\nפותחים את הקישור, מוסיפים למסך הבית, ושולחים משימה בכפתור ״משימה חדשה״.\nאם מתבקש קוד: ${D.codes[v]}`),
@@ -548,7 +580,7 @@ window.App = function (root, N, C) {
   }
   root.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && root.contains(b) && b.dataset.a) { e.preventDefault(); A[b.dataset.a](b.dataset.v); } else if (e.target.classList.contains('ov')) close(); });
   root.addEventListener('submit', e => { e.preventDefault(); F[e.target.dataset.f](e.target, e.submitter && e.submitter.value); });
-  const tick = setInterval(() => { root.querySelectorAll('[data-clock]').forEach(c => { c.textContent = hm(now()); }); }, 1000);
+  const tick = setInterval(() => { root.querySelectorAll('[data-clock]').forEach(c => { c.textContent = hms(now()); }); const x = root.querySelector('[data-tot]'); if (x && ses) x.textContent = durS(todayMs(ses.uid)); }, 1000);
   setInterval(() => { if (S.scr === 'main' && !document.hidden) draw(); }, 30000);
   setInterval(() => { if (S.scr === 'main' && !document.hidden && out.length) refresh(); }, 20000);
   setInterval(() => { if (S.scr === 'main' && !document.hidden) refresh(); }, 180000);
