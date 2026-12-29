@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 18; // זהה למספר ב־version.txt
+  const VER = 19; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:40', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -270,7 +270,7 @@ window.App = function (root, N, C) {
       if (e.message === 'denied' && ses.role !== 'mgr') return logout('החשבון הושבת על ידי המנהל.');
       S.online = false;
     }
-    sync(); draw(); live();
+    sync(); draw(); live(); if (ses && ses.role === 'mgr') pairEnd(true).catch(() => { });
   }
   let fl = null;
   function flush() {
@@ -311,6 +311,22 @@ window.App = function (root, N, C) {
     }
   }
   function logout(msg) { ses = null; tok = null; out = []; D = blank(); if (es) es.close(); es = null; store.set('lastN', 0); store.set('wage', 0); store.set('ses', null); store.set('out', []); save(); N.signedOut(); S = { scr: 'who', tab: 'today', month: ym(now()), err: msg || '', online: true }; draw(); }
+  // ---------- חיבור מכשיר נוסף למנהל בקוד ----------
+  // הקוד הוא חשבון זמני. המנהל משאיר לו ב־inbox את החיבור שלו, המכשיר החדש קורא פעם אחת, מוחק את ההודעה ואת החשבון
+  const PAIR = 10 * MIN, tempGet = (u, t) => http('GET', `${url}/inbox/${u}.json?auth=${t}`), tempDel = (u, t) => http('PATCH', `${url}/.json?auth=${t}`, { [`inbox/${u}/pair`]: null });
+  async function pairNew() {
+    await pairEnd(); await token();
+    const b = new Uint32Array(10); crypto.getRandomValues(b); const c = [...b].map((x, i) => i ? x % 10 : 1 + x % 9).join('');
+    const q = await auth('signUp', cred(c)); if (q.s !== 200) throw E('net');
+    store.set('pair', { c, t: now() }); await db('PATCH', '', { [`inbox/${q.b.localId}/pair`]: { at: SV, by: ses.uid, k: 'pair', title: 'pair', uid: ses.uid, rt: ses.rt } });
+    setTimeout(() => pairEnd().catch(() => { }), PAIR); return c;
+  }
+  async function pairEnd(old) { // old: רק אם עבר הזמן
+    const p = store.get('pair', null); if (!p || (old && now() - p.t < PAIR)) return;
+    const q = await auth('signInWithPassword', cred(p.c)); if (!q.s) return;
+    if (q.s === 200) { await tempDel(q.b.localId, q.b.idToken); await auth('delete', { idToken: q.b.idToken }); }
+    store.set('pair', null);
+  }
   async function enter() {
     const m = await db('GET', 'meta/manager');
     if (m === ses.uid) ses.role = 'mgr';
@@ -352,7 +368,8 @@ window.App = function (root, N, C) {
       <h2>פתוחות ${o.length ? tag('', o.length) : ''}</h2>${o.map(card).join('') || `<div class="card mut">${instMe() ? 'אין פניות פתוחות.' : 'אין משימות פתוחות. לוחצים על ״משימה חדשה״ ושולחים.'}</div>`}
       ${d.length ? `<h2>הסתיימו</h2>${d.map(card).join('')}` : ''}<p style="margin-top:16px">${N.web ? '' : pin()} ${btn('logout', 'יציאה מהאפליקציה', 'link')}</p></main>`;
   }
-  function mlogV() { return `<main class="nar"><div style="height:3vh"></div><img class="hero" src="logo-full.png" alt="אביחי פילו" style="width:150px"><h1 style="font-size:28px;text-align:center">כניסת מנהל</h1><p class="mut">${C.mode === 'mgr' ? 'אותו אימייל ואותה סיסמה כמו בטאבלט.' : 'במכשיר נוסף כותבים את אותו אימייל ואותה סיסמה ולוחצים ״כניסה״. רק בפעם הראשונה בוחרים אימייל וסיסמה ולוחצים ״הגדרת מנהל חדש״.'}</p>
+  const pairF = () => `<form data-f="pair" class="card" style="margin-bottom:12px"><h2 style="margin:0 0 4px">כניסה עם קוד מהטאבלט</h2><p class="mut" style="margin:0 0 10px">בטאבלט: הגדרות, ״חיבור מכשיר נוסף למנהל״, ואז ״קבלת קוד״.</p><label>הקוד, 10 ספרות<input name="code" inputmode="numeric" autocomplete="off" maxlength="16" required style="font-size:24px;text-align:center;direction:ltr"></label><div class="err" role="alert"></div><button class="btn full">כניסה עם קוד</button></form>`;
+  function mlogV() { return `<main class="nar"><div style="height:3vh"></div><img class="hero" src="logo-full.png" alt="אביחי פילו" style="width:150px"><h1 style="font-size:28px;text-align:center">כניסת מנהל</h1>${pairF()}<h2>או עם אימייל וסיסמה</h2><p class="mut">${C.mode === 'mgr' ? 'אותו אימייל ואותה סיסמה כמו בטאבלט.' : 'במכשיר נוסף כותבים את אותו אימייל ואותה סיסמה ולוחצים ״כניסה״. רק בפעם הראשונה בוחרים אימייל וסיסמה ולוחצים ״הגדרת מנהל חדש״.'}</p>
       <form class="card" data-f="mlog"><label>אימייל<input name="email" type="email" dir="ltr" required></label><label>סיסמה (6 תווים לפחות)<input name="pw" type="password" dir="ltr" minlength="6" required></label>
       <div class="err" role="alert">${esc(S.err)}</div><button class="btn full" value="in"${S.busy ? ' disabled' : ''}>כניסה</button>${C.mode === 'mgr' ? '' : `<div style="height:8px"></div><button class="sec full" value="new"${S.busy ? ' disabled' : ''}>הגדרת מנהל חדש</button>`}</form>
       <p style="text-align:center;margin-top:12px">${btn('forgot', 'שכחתי סיסמה', 'link')}${C.mode === 'mgr' ? '' : ' ' + btn('go', 'חזרה', 'link', 'who')}</p></main>`; }
@@ -584,8 +601,9 @@ window.App = function (root, N, C) {
       ${ses.role === 'mgr' && !k && projs().length + insts().length ? `<label>לשייך לפרויקט או למוסד (לא חובה)<select name="proj"><option value="">ללא</option>${[...projs(), ...insts()].flatMap(q => [q, ...subs(q.id)]).map(q => `<option value="${q.id}"${q.id === p ? ' selected' : ''}>${esc(pName(q.id))}</option>`).join('')}</select></label>` : ''}${sbm('שמירה')}</form>`; };
   const mnyForm = (q, id, x) => `<form data-f="mny" data-v="${q}|${id}|${x.k}"><h1 style="margin-bottom:12px">${x.k === 'in' ? 'הכנסה' : 'הוצאה'}: ${esc(pName(q))}</h1><label>סכום בשקלים<input name="sum" type="number" inputmode="decimal" min="0.01" step="any" value="${x.sum || ''}" required></label><label>על מה<input name="note" maxlength="80" value="${esc(x.note || '')}" placeholder="${x.k === 'in' ? 'למשל: מקדמה מהלקוח' : 'למשל: ברזל'}"></label><label>תאריך<input name="d" type="date" value="${x.d || (S.month === ym(now()) ? ymd(now()) : S.month + '-01')}" required></label>${sbm('שמירה')}${id ? btn('delmny', 'מחיקה', 'link dan full', q + '|' + id) : ''}</form>`;
   const DL = {
+    paircode: c => `<h1>כניסה בפלאפון עם קוד</h1>${!c ? '<p>מכין קוד…</p>' : c === '-' ? '<p>לא הצלחנו ליצור קוד. בודקים שיש אינטרנט ומנסים שוב.</p>' : `<p style="margin-top:12px">בפלאפון, במסך ״כניסת מנהל״, מקלידים את הקוד הזה ולוחצים ״כניסה עם קוד״:</p><div class="code" style="font-size:34px;user-select:text">${c.slice(0, 3)} ${c.slice(3, 6)} ${c.slice(6)}</div><p class="mut">הקוד עובד פעם אחת, למשך 10 דקות. מי שיש לו את הקוד נכנס כמנהל, אז לא מעבירים אותו לאף אחד.</p>`}<div class="act">${c === '-' ? btn('pair', 'ניסיון נוסף') : ''}${btn('close', 'סגירה', 'sec')}</div>`,
     wage: () => `<form data-f="wage"><h1 style="margin-bottom:12px">כמה מקבלים לשעה?</h1><label>שקלים לשעה<input name="sum" type="number" inputmode="decimal" min="0" step="any" value="${wage() || ''}" placeholder="למשל: 50"></label><p class="mut">נשמר רק בטלפון הזה. כדי לבטל את החישוב משאירים ריק. החישוב הוא הערכה: אותו סכום לכל שעה, בלי תוספת לשעות נוספות ולפני ניכויים.</p>${sbm('שמירה')}</form>`,
-    mydev: e => `<h1>חיבור מכשיר נוסף למנהל</h1><p style="margin-top:12px">1. שולחים לעצמך את הקישור ופותחים אותו במכשיר השני.</p>${btn('devlink', 'שליחת הקישור', 'btn full')}<p style="margin-top:16px">2. נכנסים שם עם האימייל הזה ועם הסיסמה שבחרת בטאבלט:</p><p dir="ltr" style="text-align:right;font-weight:700;overflow-wrap:anywhere;user-select:text">${!e ? '…' : e === '-' ? '<span dir="rtl">אין חיבור כרגע. נסו שוב.</span>' : esc(e)}</p><p class="mut">לא זוכרים את הסיסמה? אפשר לבחור חדשה. ייתכן שאחרי זה צריך להתחבר מחדש גם בטאבלט.</p>${e && e !== '-' ? btn('devreset', 'שליחת קישור לסיסמה חדשה', 'sec full') : ''}<div class="err" role="alert"></div><div class="act">${btn('close', 'סגירה', 'sec')}</div>`,
+    mydev: e => `<h1>חיבור מכשיר נוסף למנהל</h1><p style="margin-top:12px">1. שולחים לעצמך את הקישור ופותחים אותו במכשיר השני.</p>${btn('devlink', 'שליחת הקישור', 'sec full')}<p style="margin-top:16px">2. מקבלים כאן קוד ומקלידים אותו שם, בלי אימייל וסיסמה.</p>${btn('pair', 'קבלת קוד לכניסה בפלאפון', 'btn full')}<p style="margin-top:20px">אפשר גם להיכנס עם האימייל הזה ועם הסיסמה שבחרת בטאבלט:</p><p dir="ltr" style="text-align:right;font-weight:700;overflow-wrap:anywhere;user-select:text">${!e ? '…' : e === '-' ? '<span dir="rtl">אין חיבור כרגע. נסו שוב.</span>' : esc(e)}</p><p class="mut">לא זוכרים את הסיסמה? אפשר לבחור חדשה. ייתכן שאחרי זה צריך להתחבר מחדש גם בטאבלט.</p>${e && e !== '-' ? btn('devreset', 'שליחת קישור לסיסמה חדשה', 'sec full') : ''}<div class="err" role="alert"></div><div class="act">${btn('close', 'סגירה', 'sec')}</div>`,
     place: v => placeForm(v, ''), placek: k => placeForm('', k),
     sendmany: () => `<form data-f="sendmany"><h1 style="margin-bottom:12px">איזה מיקומים לשלוח?</h1><div class="cks">${places().map(x => `<label><input type="checkbox" name="pl" value="${x.id}"> <span>${esc(x.name)}${x.note ? ` <small>${esc(x.note)}</small>` : ''}</span></label>`).join('')}</div>${sbm('שליחה בוואטסאפ')}${btn('sendother', 'שליחה באפליקציה אחרת', 'link full')}</form>`,
     pldel: id => `<h1>למחוק את ${esc((D.places[id] || {}).name)}?</h1><p>המיקום יימחק מהמאגר אצל כולם.</p><div class="err" role="alert"></div><div class="act">${btn('pldelok', 'מחיקה', 'btn', id)}${cancel}</div>`,
@@ -795,15 +813,26 @@ window.App = function (root, N, C) {
     day: v => { v = +v; readSet(); const c = S.form; c.days = c.days.includes(v) ? c.days.filter(x => x !== v) : [...c.days, v].sort(); paint(); },
     xls: () => { N.save(`נוכחות ${S.month}.xlsx`, window.makeXlsx(report())); }, testn: () => N.testNotification(ses.role),
     wage: () => open('wage'),
+    pair: async () => { S.dlg = ['paircode', '']; paint(); let c = null; try { c = await pairNew(); } catch (e) { } if (S.dlg && S.dlg[0] === 'paircode') { S.dlg = ['paircode', c || '-']; paint(); } },
     mydev: async () => { open('mydev', ''); try { const t = await token(), q = await auth('lookup', { idToken: t }), e = q.s === 200 && q.b.users && q.b.users[0].email; if (S.dlg && S.dlg[0] === 'mydev') { S.dlg = ['mydev', e || '-']; paint(); } } catch (e) { if (S.dlg && S.dlg[0] === 'mydev') { S.dlg = ['mydev', '-']; paint(); } } },
     devlink: () => N.share(`כניסת מנהל לשעון הנוכחות:\n${C.mgrUrl}`),
     devreset: async () => { const x = root.querySelector('.dlg .err'), q = await auth('sendOobCode', { requestType: 'PASSWORD_RESET', email: S.dlg[1] }); x.textContent = q.s === 200 ? 'נשלח לאימייל קישור לבחירת סיסמה חדשה. אם הוא לא מופיע, בודקים בדואר הזבל.' : MSG.net; },
     logout: () => open('logout'), logoutok: () => logout(),
-    forgot: async () => { const e = root.querySelector('[name=email]').value.trim(); if (!e) { root.querySelector('.err').textContent = 'קודם כתבו את האימייל.'; return; } const r = await auth('sendOobCode', { requestType: 'PASSWORD_RESET', email: e }); root.querySelector('.err').textContent = r.s === 200 ? 'אם האימייל רשום, נשלח אליו קישור לאיפוס.' : MSG.net; }
+    forgot: async () => { const e = root.querySelector('[name=email]').value.trim(); if (!e) { root.querySelector('[data-f=mlog] .err').textContent = 'קודם כתבו את האימייל.'; return; } const r = await auth('sendOobCode', { requestType: 'PASSWORD_RESET', email: e }); root.querySelector('[data-f=mlog] .err').textContent = r.s === 200 ? 'אם האימייל רשום, נשלח אליו קישור לאיפוס.' : MSG.net; }
   };
   function readSet() { const f = root.querySelector('[data-f=sett]'); Object.assign(S.form, { morning: f.morning.value, evening: f.evening.value, deduct: f.deduct.value === '1', needLoc: f.loc.value === '1' }); }
   const fe = t => { S.busy = false; S.err = t; paint(); };
   const F = {
+    pair: async f => {
+      const c = f.code.value.replace(/\D/g, ''), x = f.querySelector('.err'), B = f.querySelector('button'), bad = t => { ses = null; tok = null; x.textContent = t; B.disabled = false; };
+      if (c.length !== 10) { x.textContent = 'בקוד יש 10 ספרות.'; return; } B.disabled = true; x.textContent = 'מתחבר…';
+      const q = await auth('signInWithPassword', cred(c)); if (q.s !== 200) return bad(q.s ? 'הקוד לא נכון או שפג תוקפו. מקבלים קוד חדש בטאבלט.' : MSG.net);
+      const u = q.b.localId, t = q.b.idToken, g = await tempGet(u, t), p = g.s === 200 && g.b && g.b.pair; if (!p) return bad(g.s ? 'הקוד עוד לא מוכן. מחכים רגע ומנסים שוב.' : MSG.net);
+      if (now() - p.at > PAIR * 1.5) return bad('הקוד פג. מקבלים קוד חדש בטאבלט.');
+      ses = { uid: p.uid, rt: p.rt, role: null }; tok = null; exp = 0;
+      try { document.activeElement.blur(); await enter(); } catch (e) { return bad(MSG[e.message] || MSG.srv); }
+      await tempDel(u, t); await auth('delete', { idToken: t });
+    },
     wage: f => { store.set('wage', +f.sum.value || 0); close(); },
     sup: async f => { const k = f.dataset.v, t = f.t.value.trim(); if (!t) return; const P = supNew(k, t, S.cur), id = Object.keys(P)[0].split('/')[1]; f.t.value = ''; draft['sup-' + k] = ''; D.sup[id] = { ...Object.values(P)[0], at: now() }; draw();
       try { await db('PATCH', '', P); } catch (e) { delete D.sup[id]; draft['sup-' + k] = t; paint(); toast('לא נשלח. ' + (MSG[e.message] || MSG.srv)); } },

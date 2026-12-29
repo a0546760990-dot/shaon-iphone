@@ -26,7 +26,7 @@
     };
     window._app = App(root, window.Native, Object.assign({}, window.CONFIG, { mode: 'mgr' }));
     if (!installed) {
-      const apk = '<p style="margin:0 0 8px"><b>באנדרואיד מומלץ להתקין את האפליקציה.</b> רק היא שולחת התראה כשעובד נכנס או יוצא.</p><a class="lnk" href="shaon-nochehut.apk?v=18" download style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הורדת האפליקציה</a><p class="mut" style="margin:8px 0 0">אחרי ההתקנה פותחים אותה ולוחצים למטה ״אני המנהל״.</p>';
+      const apk = '<p style="margin:0 0 8px"><b>באנדרואיד מומלץ להתקין את האפליקציה.</b> רק היא שולחת התראה כשעובד נכנס או יוצא.</p><a class="lnk" href="shaon-nochehut.apk?v=19" download style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הורדת האפליקציה</a><p class="mut" style="margin:8px 0 0">אחרי ההתקנה פותחים אותה ולוחצים למטה ״אני המנהל״.</p>';
       const show = (h, f) => { hint.innerHTML = `<div class="app" style="min-height:0"><main class="nar" style="padding-bottom:0"><div class="card">${apk}<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">${h}</div></main></div>`; if (f) hint.querySelector('button').onclick = f; };
       show('<p class="mut" style="margin:0">בלי התקנה: בתפריט של הדפדפן (שלוש נקודות) בוחרים ״הוספה למסך הבית״.</p>');
       addEventListener('beforeinstallprompt', e => { e.preventDefault(); show('<button type="button" class="sec full">בלי התקנה: הוספה למסך הבית</button>', () => { e.prompt(); }); });
