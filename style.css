@@ -78,3 +78,11 @@ textarea{border:1px solid #9fb0a7;border-radius:10px;padding:10px;font-size:16px
 .app .abtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border-radius:10px;text-decoration:none}.app .sec.abtn{color:var(--ink)}
 .app .pls{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start}.app .pls .tk{margin:0}.app [hidden]{display:none!important}
 @media(max-width:520px){.app nav button{font-size:12px;min-width:0}}
+/* מטלות וכסף */
+.app .cl{margin:10px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden}.app .it{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--line)}.app .it:first-child{border-top:0}
+.app .it .g{flex:1;min-width:0;overflow-wrap:anywhere}.app .it small{display:block;color:var(--mut);font-size:13px}.app .it.x{background:#fdf1f1}.app .it.v{background:#f1f9f4}
+.app .sq{flex:none;width:44px;height:44px;min-height:44px;padding:0;border:2px solid #8b8b93;border-radius:8px;background:#fff;color:#8b8b93;font-size:22px;font-weight:800;line-height:1;display:grid;place-items:center}
+.app span.sq{width:28px;height:28px;min-height:0;font-size:16px}.app .sq.v{background:#0b6e45;border-color:#0b6e45;color:#fff}.app .sq.x{background:var(--out);border-color:var(--out);color:#fff}
+.app .itr{display:flex;gap:8px;margin-bottom:8px}.app .itr input{flex:1;margin:0;min-width:0}
+.app .mny{width:100%;border-collapse:collapse}.app .mny th,.app .mny td{padding:6px 4px;text-align:start;font-weight:400;font-size:15px}.app .mny thead th{color:var(--mut);font-size:13px}.app .mny .b th,.app .mny .b td{font-weight:700;border-top:1px solid var(--line);font-size:16px}.app .mny .tot td,.app .mny .tot th{font-size:18px}
+.app .mny td,.app .mny .num{white-space:nowrap}
