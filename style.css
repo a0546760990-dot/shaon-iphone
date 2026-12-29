@@ -94,3 +94,7 @@ textarea{border:1px solid #9fb0a7;border-radius:10px;padding:10px;font-size:16px
 .app .msgs{display:flex;flex-direction:column;gap:8px;margin:12px 0;min-height:40vh}.app .msg{align-self:flex-start;max-width:82%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px;overflow-wrap:anywhere}.app .msg.me{align-self:flex-end;background:#e4f3ea;border-color:#c5e3d1}
 .app .msg b{display:block;font-size:13px;color:var(--out)}.app .msg small{display:block;color:var(--mut);font-size:12px;margin-top:2px}.app .msg span{white-space:pre-wrap}
 .app .say.new{align-items:center;border:1px dashed var(--line);border-radius:10px;padding:8px 10px}.app .say.new .sq{width:36px;height:36px;min-height:0}
+/* השעות שלי */
+.app .tots{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:8px}.app .tots b{display:block;font-size:26px}.app .tots div:first-child b{color:var(--out)}.app .tots span{color:var(--mut);font-size:14px}
+.app .day{align-items:center}.app .hl{display:block;margin-top:4px;text-align:start;font-size:15px}.app button.hl{min-height:44px;padding:4px 0;width:100%}.app .dt{text-align:center;flex:none}.app .dt b{display:block;font-size:20px}.app .dt small{color:var(--mut)}.app .row.sum{background:#eeeef0}
+.app .dt .pay{color:#0b6e45;font-weight:700;font-size:15px;display:block}

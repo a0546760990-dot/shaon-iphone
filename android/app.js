@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 17; // זהה למספר ב־version.txt
+  const VER = 18; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:40', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -115,6 +115,7 @@ window.App = function (root, N, C) {
   // רק המנהל קורא: money/emp/עובד: עלות לשעה, money/proj/פרויקט: {bill: מחיר לשעה ללקוח, items: {k: in או out, sum, note, d}}
   const rate = u => +((D.money || {}).emp || {})[u] || 0, pm = q => ((D.money || {}).proj || {})[q] || {};
   const nis = n => `<span class="num" dir="ltr">${Math.round(n).toLocaleString('en-US')} ₪</span>`;
+  const nis2 = n => `<span class="num" dir="ltr">${n.toLocaleString('en-US', { maximumFractionDigits: 2 })} ₪</span>`;
   const mItems = q => Object.entries(pm(q).items || {}).map(([k, x]) => ({ id: k, ...x })).sort((a, b) => a.d < b.d ? 1 : -1);
   function fin(q, m) { // m: חודש אחד, או בלי כדי לחשב מתחילת הרישום
     let h = 0, lab = 0; const miss = new Set();
@@ -309,7 +310,7 @@ window.App = function (root, N, C) {
       if (N.live) N.live(S.noCh ? '' : JSON.stringify({ url, key, rt: ses.rt, uid: ses.uid }));
     }
   }
-  function logout(msg) { ses = null; tok = null; out = []; D = blank(); if (es) es.close(); es = null; store.set('lastN', 0); store.set('ses', null); store.set('out', []); save(); N.signedOut(); S = { scr: 'who', tab: 'today', month: ym(now()), err: msg || '', online: true }; draw(); }
+  function logout(msg) { ses = null; tok = null; out = []; D = blank(); if (es) es.close(); es = null; store.set('lastN', 0); store.set('wage', 0); store.set('ses', null); store.set('out', []); save(); N.signedOut(); S = { scr: 'who', tab: 'today', month: ym(now()), err: msg || '', online: true }; draw(); }
   async function enter() {
     const m = await db('GET', 'meta/manager');
     if (m === ses.uid) ses.role = 'mgr';
@@ -355,7 +356,7 @@ window.App = function (root, N, C) {
       <form class="card" data-f="mlog"><label>אימייל<input name="email" type="email" dir="ltr" required></label><label>סיסמה (6 תווים לפחות)<input name="pw" type="password" dir="ltr" minlength="6" required></label>
       <div class="err" role="alert">${esc(S.err)}</div><button class="btn full" value="in"${S.busy ? ' disabled' : ''}>כניסה</button>${C.mode === 'mgr' ? '' : `<div style="height:8px"></div><button class="sec full" value="new"${S.busy ? ' disabled' : ''}>הגדרת מנהל חדש</button>`}</form>
       <p style="text-align:center;margin-top:12px">${btn('forgot', 'שכחתי סיסמה', 'link')}${C.mode === 'mgr' ? '' : ' ' + btn('go', 'חזרה', 'link', 'who')}</p></main>`; }
-  const EMPNAV = () => `<nav>${[['today', 'שעון ומשימות'], ['sup', 'ציוד', unS()], ['chat', 'צ׳אט', unC()], ['places', 'מיקומים']].map(([k, t, n]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}${n ? ` <span class="dot">${n}</span>` : ''}</button>`).join('')}</nav>`;
+  const EMPNAV = () => `<nav>${[['today', 'שעון'], ['hours', 'השעות שלי'], ['sup', 'ציוד', unS()], ['chat', 'צ׳אט', unC()], ['places', 'מיקומים']].map(([k, t, n]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}${n ? ` <span class="dot">${n}</span>` : ''}</button>`).join('')}</nav>`;
   const placeBar = x => `<div class="bar" style="margin:8px 0">${go(x, oldApk ? 'ניווט' : 'ניווט בוויז', 'btn')}${sendBtns(x)}</div>`;
   function mPlaces() {
     const L = places();
@@ -399,18 +400,33 @@ window.App = function (root, N, C) {
   }
   const chatT = () => S.room ? (S.room === 'g' ? 'צ׳אט כללי' : esc(rname(S.room))) : 'צ׳אט';
   const supBtn = t => { if (S.noCh) return ''; const n = supList().filter(x => x.task === t.id && x.s !== 'v').length; return btn('supt', 'ציוד' + (n ? ' (' + n + ')' : ''), 'sec', 't|' + t.id); };
+  // ימי העבודה בחודש, וכל המשמרות של אותו יום יחד
+  function daysOf(u, m) { const R = {}; for (const s of shiftsOf(u, m)) { const d = ymd(s.in); (R[d] = R[d] || { d, ms: 0, L: [] }).L.push(s); R[d].ms += net(s); } return Object.values(R).sort((a, b) => a.d < b.d ? 1 : -1); }
+  // שכר לשעה שהעובד רושם לעצמו. נשמר רק בטלפון שלו ולא נשלח לשום מקום
+  const wage = () => +store.get('wage', 0) || 0, pay = ms => nis2(ms / HR * wage()); // עם אגורות, כדי שסכום הימים ייצא בדיוק הסה״כ
+  function mHours() {
+    const u = ses.uid, H = daysOf(u, S.month), A = absOf(u, S.month), ed = canEdit(), t = ymd(now()), tot = H.reduce((n, d) => n + d.ms, 0);
+    const n = new Date(+S.month.slice(0, 4), +S.month.slice(5), 0).getDate(), w = new Set(H.map(d => d.d)), v = new Set(A.map(a => a.d));
+    let slots = ''; for (let i = 1; i <= n; i++) { const d = S.month + '-' + p2(i); slots += `<div class="slot ${w.has(d) ? 'w' : v.has(d) ? 'v' : ''} ${d === t ? 't' : ''}">${i}</div>`; }
+    const line = s => { const x = `${range(s)}${s.out ? '' : isOpen(s) ? ' עד עכשיו' : ''}${brk(s) ? ` <span class="mut">הפסקה ${dur(brk(s))}</span>` : ''} ${flags(s)}`; return ed ? `<button type="button" class="hl" data-a="edit" data-v="${s.id}">${x} <span class="mut">תיקון</span></button>` : `<div class="hl">${x}</div>`; };
+    return `<div data-live="hours">${ed ? `<div class="note">המנהל פתח לך הרשאה לעדכן שעות. לוחצים על ״תיקון״.</div>` : ''}${monthBar(ed ? btn('add', 'הוספת משמרת', 'sec') : '')}
+      <section class="card tots"><div><b class="num">${dur(tot)}</b><span>סה״כ שעות</span></div><div><b class="num">${H.length}</b><span>ימי עבודה</span></div><div><b class="num">${dur(H.length ? tot / H.length : 0)}</b><span>ממוצע ליום</span></div></section>
+      <section class="card" style="margin-top:12px">${wage() ? `<div class="row" style="padding:0;border:0"><span class="g"><b>יצא לך החודש</b><br><span class="mut">לפי ${nis2(wage())} לשעה, לפני ניכויים</span></span><b style="font-size:26px">${pay(tot)}</b></div>` : '<p style="margin:0"><b>כמה יצא לי?</b><br><span class="mut">רושמים כמה מקבלים לשעה, והחישוב נעשה לבד.</span></p>'}<div style="height:10px"></div>${btn('wage', wage() ? 'שינוי הסכום לשעה' : 'הזנת סכום לשעה', 'sec full')}<p class="mut" style="margin:8px 0 0">הסכום נשמר רק בטלפון שלך. המנהל לא רואה אותו.</p></section>
+      <h2>לפי ימים</h2><div class="rows">${H.map(d => `<div class="row day"><span class="g"><b>יום ${dayName(d.d)}, <span class="num">${dm(d.d)}</span></b>${d.L.map(line).join('')}</span><span class="dt"><b class="num">${dur(d.ms)}</b><small>שעות</small>${wage() ? `<small class="pay">${pay(d.ms)}</small>` : ''}</span></div>`).join('') || '<div class="row mut">אין ימי עבודה בחודש הזה.</div>'}${H.length ? `<div class="row day sum"><b class="g">סה״כ ${mName(S.month)}</b><span class="dt"><b class="num">${dur(tot)}</b><small>שעות</small>${wage() ? `<small class="pay">${pay(tot)}</small>` : ''}</span></div>` : ''}</div>
+      ${A.length ? `<h2>חופש ומחלה</h2><div class="rows">${list([], A, ed ? 'e' : false)}</div>` : ''}
+      <h2>החודש במבט אחד</h2><section class="card"><div class="slots" style="margin:0">${slots}</div></section></div>`;
+  }
   function emp() {
+    if (S.tab === 'hours') return `<header><div>${BR}<h1 style="margin-top:6px">השעות שלי</h1></div></header><main class="nar">${S.online ? '' : '<div class="note">אין חיבור כרגע. מוצגות השעות האחרונות שנשמרו.</div>'}${mHours()}</main>${EMPNAV()}`;
     if (S.tab === 'sup' || S.tab === 'chat') return `<header><div>${BR}<h1 style="margin-top:6px">${S.tab === 'sup' ? 'חומר וציוד' : chatT()}</h1></div></header><main>${S.online ? '' : '<div class="note">אין חיבור כרגע.</div>'}${S.tab === 'sup' ? mSup() : mChat()}</main>${EMPNAV()}`;
     if (S.tab === 'places') return `<header><div>${BR}<h1 style="margin-top:6px">מיקומים</h1></div></header><main>${S.online ? '' : '<div class="note">אין חיבור כרגע. מוצגים המיקומים האחרונים שנשמרו.</div>'}${mPlaces()}</main>${EMPNAV()}`;
     const u = ses.uid, o = openOf(u), c = ym(now()), t = ymd(now());
-    const miss = recent(u).filter(s => !s.out && !isOpen(s)).pop(), L = shiftsOf(u, S.month), A = absOf(u, S.month), q = sum(u, S.month);
-    const n = new Date(+S.month.slice(0, 4), +S.month.slice(5), 0).getDate(), w = new Set(L.map(s => ymd(s.in))), v = new Set(A.map(a => a.d));
-    let slots = ''; for (let i = 1; i <= n; i++) { const d = S.month + '-' + p2(i); slots += `<div class="slot ${w.has(d) ? 'w' : v.has(d) ? 'v' : ''} ${d === t ? 't' : ''}">${i}</div>`; }
+    const miss = recent(u).filter(s => !s.out && !isOpen(s)).pop(), H = daysOf(u, ym(now()));
     return `<header><div>${BR}<h1 style="margin-top:6px">שלום ${esc((D.me || {}).name)}</h1></div><span class="mut">יום ${dayName(t)}, ${dm(t)}</span></header><main class="nar">
       ${S.fail ? `<div class="note" role="alert">${esc(S.fail)} ${btn('okfail', 'הבנתי', 'link')}</div>` : ''}
       ${out.length && !S.online ? `<div class="note">אין אינטרנט. השעה נשמרה בטלפון ותישלח כשהאפליקציה פתוחה ויש חיבור.</div>` : ''}
       ${miss ? `<div class="note">ב־${dm(ymd(miss.in))} לא נרשמה יציאה. בקשו מהמנהל לתקן.</div>` : ''}
-      ${canEdit() ? `<div class="note">המנהל פתח לך הרשאה לעדכן שעות ${D.me.editUntil >= FAR ? 'עד שיסגור אותה' : 'עד ' + hm(D.me.editUntil) + ' ב־' + dm(ymd(D.me.editUntil))}. לחיצה על שורה למטה פותחת אותה לתיקון.</div>` : ''}
+      ${canEdit() ? `<div class="note">המנהל פתח לך הרשאה לעדכן שעות ${D.me.editUntil >= FAR ? 'עד שיסגור אותה' : 'עד ' + hm(D.me.editUntil) + ' ב־' + dm(ymd(D.me.editUntil))}. התיקון בלשונית ״השעות שלי״.</div>` : ''}
       <section class="card punch"><div class="clock" data-clock>${hms(now())}</div>
         <button type="button" class="big ${o ? 'o' : ''}" data-a="${o ? 'askout' : 'in'}"><img src="roof-white.png" alt="">${o ? 'יציאה' : 'כניסה'}</button>
         <div>${o ? (o.brkStart ? tag('brk', 'בהפסקה מ־' + hm(o.brkStart)) : tag('in', 'בעבודה מ־' + hm(o.in))) : tag('', 'לא במשמרת')}</div>
@@ -418,10 +434,8 @@ window.App = function (root, N, C) {
         <p style="margin:10px 0 0">היום: <b class="num" data-tot>${durS(todayMs(u))}</b> שעות</p>
         ${o ? `<div style="margin-top:12px">${o.brkStart ? btn('brkend', 'סיום הפסקה', 'sec full') : btn('brk', 'יציאה להפסקה', 'sec full')}</div>` : ''}</section>
       ${taskView()}
-      <h2>השעות שלי</h2>${monthBar(canEdit() ? btn('add', 'הוספת משמרת', 'sec') : '')}
-      <section class="card"><b class="num" style="font-size:26px">${dur(q.ms)}</b> שעות ב־${q.days} ימים<div class="slots">${slots}</div></section>
-      <div style="height:12px"></div>${btn('abs', 'דיווח על חופש או מחלה', 'sec full')}<div style="height:12px"></div>
-      <div class="rows">${list(L, A, canEdit() ? 'e' : false)}</div>
+      <h2>השעות שלי</h2><button type="button" class="row card" style="width:100%" data-a="tab" data-v="hours"><span class="g"><b>${mName(ym(now()))}</b><br><span class="mut">${(x => x === 1 ? 'יום עבודה אחד' : x + ' ימי עבודה')(H.length)}. לפירוט לפי ימים</span></span><b class="num" style="font-size:22px">${dur(H.reduce((n, d) => n + d.ms, 0))}</b></button>
+      <div style="height:12px"></div>${btn('abs', 'דיווח על חופש או מחלה', 'sec full')}
       <p class="mut" style="margin-top:16px"${N.web ? ' hidden' : ''}>תזכורת כניסה ב־${cfg().morning} ותזכורת יציאה ב־${cfg().evening}, בימים ${cfg().days.map(d => DAYS[d]).join(', ')}.</p>
       ${N.web ? `<a class="lnk" href="reminders.ics">הוספת התזכורות ליומן</a>` : btn('testn', 'בדיקת תזכורת', 'link')}${pin()}</main>${EMPNAV()}`;
   }
@@ -570,6 +584,7 @@ window.App = function (root, N, C) {
       ${ses.role === 'mgr' && !k && projs().length + insts().length ? `<label>לשייך לפרויקט או למוסד (לא חובה)<select name="proj"><option value="">ללא</option>${[...projs(), ...insts()].flatMap(q => [q, ...subs(q.id)]).map(q => `<option value="${q.id}"${q.id === p ? ' selected' : ''}>${esc(pName(q.id))}</option>`).join('')}</select></label>` : ''}${sbm('שמירה')}</form>`; };
   const mnyForm = (q, id, x) => `<form data-f="mny" data-v="${q}|${id}|${x.k}"><h1 style="margin-bottom:12px">${x.k === 'in' ? 'הכנסה' : 'הוצאה'}: ${esc(pName(q))}</h1><label>סכום בשקלים<input name="sum" type="number" inputmode="decimal" min="0.01" step="any" value="${x.sum || ''}" required></label><label>על מה<input name="note" maxlength="80" value="${esc(x.note || '')}" placeholder="${x.k === 'in' ? 'למשל: מקדמה מהלקוח' : 'למשל: ברזל'}"></label><label>תאריך<input name="d" type="date" value="${x.d || (S.month === ym(now()) ? ymd(now()) : S.month + '-01')}" required></label>${sbm('שמירה')}${id ? btn('delmny', 'מחיקה', 'link dan full', q + '|' + id) : ''}</form>`;
   const DL = {
+    wage: () => `<form data-f="wage"><h1 style="margin-bottom:12px">כמה מקבלים לשעה?</h1><label>שקלים לשעה<input name="sum" type="number" inputmode="decimal" min="0" step="any" value="${wage() || ''}" placeholder="למשל: 50"></label><p class="mut">נשמר רק בטלפון הזה. כדי לבטל את החישוב משאירים ריק. החישוב הוא הערכה: אותו סכום לכל שעה, בלי תוספת לשעות נוספות ולפני ניכויים.</p>${sbm('שמירה')}</form>`,
     mydev: e => `<h1>חיבור מכשיר נוסף למנהל</h1><p style="margin-top:12px">1. שולחים לעצמך את הקישור ופותחים אותו במכשיר השני.</p>${btn('devlink', 'שליחת הקישור', 'btn full')}<p style="margin-top:16px">2. נכנסים שם עם האימייל הזה ועם הסיסמה שבחרת בטאבלט:</p><p dir="ltr" style="text-align:right;font-weight:700;overflow-wrap:anywhere;user-select:text">${!e ? '…' : e === '-' ? '<span dir="rtl">אין חיבור כרגע. נסו שוב.</span>' : esc(e)}</p><p class="mut">לא זוכרים את הסיסמה? אפשר לבחור חדשה. ייתכן שאחרי זה צריך להתחבר מחדש גם בטאבלט.</p>${e && e !== '-' ? btn('devreset', 'שליחת קישור לסיסמה חדשה', 'sec full') : ''}<div class="err" role="alert"></div><div class="act">${btn('close', 'סגירה', 'sec')}</div>`,
     place: v => placeForm(v, ''), placek: k => placeForm('', k),
     sendmany: () => `<form data-f="sendmany"><h1 style="margin-bottom:12px">איזה מיקומים לשלוח?</h1><div class="cks">${places().map(x => `<label><input type="checkbox" name="pl" value="${x.id}"> <span>${esc(x.name)}${x.note ? ` <small>${esc(x.note)}</small>` : ''}</span></label>`).join('')}</div>${sbm('שליחה בוואטסאפ')}${btn('sendother', 'שליחה באפליקציה אחרת', 'link full')}</form>`,
@@ -724,7 +739,7 @@ window.App = function (root, N, C) {
   const setProjLoc = (p, id) => ({ ...Object.fromEntries(places().filter(x => (x.projs || {})[p] && x.id !== id).map(x => [`places/${x.id}/projs/${p}`, null])), ...(id ? { [`places/${id}/projs/${p}`]: true } : {}) }); // לכל פרויקט מיקום אחד
   let lastPunch = 0;
   const A = {
-    go: v => { S.scr = v; S.err = ''; paint(); }, tab: v => { S.tab = v; S.emp = null; S.pj = null; S.tp = null; S.form = null; S.room = null; S.rl = ''; if (v === 'sup') { S.sctx = ''; S.sto = ''; } paint(); window.scrollTo(0, 0); }, close, okfail: () => { S.fail = ''; paint(); },
+    go: v => { S.scr = v; S.err = ''; paint(); }, tab: v => { S.tab = v; S.emp = null; S.pj = null; S.tp = null; S.form = null; S.room = null; S.rl = ''; if (v === 'hours') S.month = ym(now()); if (v === 'sup') { S.sctx = ''; S.sto = ''; } paint(); window.scrollTo(0, 0); }, close, okfail: () => { S.fail = ''; paint(); },
     back: () => { S.emp = null; S.pj = null; S.tp = null; paint(); }, oploc: v => { S.tab = 'tasks'; S.pj = null; S.tp = v; S.tpl = true; paint(); window.scrollTo(0, 0); }, opentp: v => { S.tab = 'tasks'; S.pj = null; S.tpl = false; S.tp = v; paint(); window.scrollTo(0, 0); }, openemp: v => { if (S.tab !== 'report') S.month = ym(now()); S.tab = 'report'; S.emp = v; paint(); window.scrollTo(0, 0); },
     mon: v => { S.month = addM(S.month, +v); paint(); loadMonth(S.month).then(() => { S.online = true; draw(); }, () => { S.online = false; draw(); }); },
     by: v => { S.by = v; S.pj = null; paint(); if (v === 'proj') loadAll(); }, openpj: v => { S.pj = v; paint(); window.scrollTo(0, 0); loadAll(); },
@@ -779,6 +794,7 @@ window.App = function (root, N, C) {
     share: v => { const u = C.projUrl.replace('project/', ''); N.share(`היי ${D.emps[v].name}, זו אפליקציית שעון הנוכחות של אביחי פילו.\n\nלטלפון אנדרואיד, הורדה ישירה:\n${u}shaon-nochehut.apk\nפותחים את הקובץ שירד ולוחצים ״התקנה״.\n\nלאייפון, או אם ההורדה נחסמת באנדרואיד:\n${u}\nפותחים וממשיכים לפי ההוראות בדף (באייפון פותחים בספארי).\n\nבכניסה הראשונה כותבים:\n${D.codes[v]}`); },
     day: v => { v = +v; readSet(); const c = S.form; c.days = c.days.includes(v) ? c.days.filter(x => x !== v) : [...c.days, v].sort(); paint(); },
     xls: () => { N.save(`נוכחות ${S.month}.xlsx`, window.makeXlsx(report())); }, testn: () => N.testNotification(ses.role),
+    wage: () => open('wage'),
     mydev: async () => { open('mydev', ''); try { const t = await token(), q = await auth('lookup', { idToken: t }), e = q.s === 200 && q.b.users && q.b.users[0].email; if (S.dlg && S.dlg[0] === 'mydev') { S.dlg = ['mydev', e || '-']; paint(); } } catch (e) { if (S.dlg && S.dlg[0] === 'mydev') { S.dlg = ['mydev', '-']; paint(); } } },
     devlink: () => N.share(`כניסת מנהל לשעון הנוכחות:\n${C.mgrUrl}`),
     devreset: async () => { const x = root.querySelector('.dlg .err'), q = await auth('sendOobCode', { requestType: 'PASSWORD_RESET', email: S.dlg[1] }); x.textContent = q.s === 200 ? 'נשלח לאימייל קישור לבחירת סיסמה חדשה. אם הוא לא מופיע, בודקים בדואר הזבל.' : MSG.net; },
@@ -788,6 +804,7 @@ window.App = function (root, N, C) {
   function readSet() { const f = root.querySelector('[data-f=sett]'); Object.assign(S.form, { morning: f.morning.value, evening: f.evening.value, deduct: f.deduct.value === '1', needLoc: f.loc.value === '1' }); }
   const fe = t => { S.busy = false; S.err = t; paint(); };
   const F = {
+    wage: f => { store.set('wage', +f.sum.value || 0); close(); },
     sup: async f => { const k = f.dataset.v, t = f.t.value.trim(); if (!t) return; const P = supNew(k, t, S.cur), id = Object.keys(P)[0].split('/')[1]; f.t.value = ''; draft['sup-' + k] = ''; D.sup[id] = { ...Object.values(P)[0], at: now() }; draw();
       try { await db('PATCH', '', P); } catch (e) { delete D.sup[id]; draft['sup-' + k] = t; paint(); toast('לא נשלח. ' + (MSG[e.message] || MSG.srv)); } },
     msg: async f => { const u = S.room, t = f.t.value.trim(); if (!t) return; const id = uidKey(), m = { t, by: ses.uid, n: myName(), at: SV }; f.t.value = ''; draft['msg-' + u] = ''; msgs[u] = { ...msgs[u], [id]: { ...m, at: now() } }; draw();
