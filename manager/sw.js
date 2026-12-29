@@ -1,5 +1,5 @@
 // פותח את דף המנהל גם בלי אינטרנט. נתונים לא נשמרים כאן.
-const C = 'nochehut-manager-1', F = ['./', 'web.js', '../style.css', '../config.js', '../xlsx.js', '../app.js', '../icon-180.png', '../logo-full.png', '../roof-red.png', '../roof-white.png'];
+const C = 'nochehut-manager-2', F = ['./', 'web.js', '../style.css', '../config.js', '../xlsx.js', '../app.js', '../icon-180.png', '../logo-full.png', '../roof-red.png', '../roof-white.png', '../font.woff'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(F))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

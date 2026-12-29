@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 21; // זהה למספר ב־version.txt
+  const VER = 22; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:40', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -196,15 +196,15 @@ window.App = function (root, N, C) {
     const see = x => (x.k === 'g' || x.k === 'd') && !document.hidden && !S.dlg && S.tab === 'chat' && !S.rl && S.room === (x.k === 'g' ? 'g' : x.by), F = last ? N0.filter(x => !see(x)) : [];
     if (!last) store.set('lastN', N0.length ? N0[N0.length - 1].at : 1);
     if (F.length) { const big = F.length > 3, x = F[F.length - 1];
-      if (N.note) (big ? [{ at: x.at, title: `יש לך ${F.length} הודעות חדשות`, text: '' }] : F).forEach(q => N.note(JSON.stringify({ at: q.at, title: q.title, text: q.text || '' })));
-      else { beep(); setTimeout(() => toast(big ? `יש לך ${F.length} הודעות חדשות` : F.map(q => q.title + (q.text ? ': ' + q.text : '')).join(' | ')), 50); } }
+      const own = N.note && (big ? [{ at: x.at, title: `יש לך ${F.length} הודעות חדשות`, text: '' }] : F).map(q => N.note(JSON.stringify({ at: q.at, title: q.title, text: q.text || '' }))).every(v => v !== false); if (!own) { beep(); setTimeout(() => toast(big ? `יש לך ${F.length} הודעות חדשות` : F.map(q => q.title + (q.text ? ': ' + q.text : '')).join(' | ')), 50); } }
     if (S.tab === 'chat' && S.room) await getMsgs(S.room);
     return !!last && N0.some(x => x.k === 't');
   }
   const getMsgs = u => db('GET', room(u), undefined, '&orderBy=%22%24key%22&limitToLast=100').then(v => { msgs[u] = v || {}; });
-  let pl = null; const pull = () => !ses || !ses.role || ses.role === 'proj' || document.hidden ? Promise.resolve() : pl || (pl = getChat().then(t => { S.online = true; save(); draw(); if (t) refresh(); }, () => { }).finally(() => { pl = null; }));
+  const hid = () => document.hidden && !N.bg; // במחשב ממשיכים לקבל הודעות גם כשהחלון ממוזער
+  let pl = null; const pull = () => !ses || !ses.role || ses.role === 'proj' || hid() ? Promise.resolve() : pl || (pl = getChat().then(t => { S.online = true; save(); draw(); if (t) refresh(); }, () => { }).finally(() => { pl = null; }));
   let es = null, esT = ''; async function live() { // חיבור פתוח בזמן שהאפליקציה על המסך
-    if (!ses || !ses.role || ses.role === 'proj' || S.noCh || document.hidden || !window.EventSource) { if (es) es.close(); es = null; return; }
+    if (!ses || !ses.role || ses.role === 'proj' || S.noCh || hid() || !window.EventSource) { if (es) es.close(); es = null; return; }
     let t; try { t = await token(); } catch (e) { return; } if (es && es.readyState !== 2 && esT === t) return; if (es) es.close(); esT = t;
     es = new EventSource(`${url}/inbox/${ses.uid}.json?auth=${t}`); let first = true; const f = () => { if (first) { first = false; return; } pull(); }; es.addEventListener('put', f); es.addEventListener('patch', f); for (const k of ['cancel', 'auth_revoked']) es.addEventListener(k, () => { if (es) es.close(); es = null; });
   }
@@ -339,7 +339,7 @@ window.App = function (root, N, C) {
 
   // ---------- מסכים ----------
   const pin = () => N.pin ? btn('pin', 'קיצור דרך למסך הבית', 'link') : '';
-  const BR = `<div class="brand"><img src="roof-red.png" alt=""><span>אביחי פילו<small>תוספות בנייה וקונסטרוקציה</small></span></div>`;
+  const BR = `<div class="brand"><img src="roof-white.png" alt=""><span>אביחי פילו<small>תוספות בנייה וקונסטרוקציה</small></span></div>`;
   const tag = (c, t) => `<span class="tag ${c}">${t}</span>`, btn = (a, t, c = 'btn', v = '') => `<button type="button" class="${c}" data-a="${a}" data-v="${esc(v)}"${S.busy ? ' disabled' : ''}>${t}</button>`;
   const range = s => s.out ? `<span class="t num">${hm(s.in)}–${hm(s.out)}</span>` : `<span class="num">כניסה ${hm(s.in)}</span>`;
   const flags = s => (!s.out && !isOpen(s) ? tag('bad', 'חסרה יציאה') : '') + (s.edited ? tag('', s.byEmp ? 'עודכן על ידי העובד' : 'תוקן') : '') + (s.inLoc || s.outLoc ? tag('in', 'מיקום') : '') + (late(s) ? tag('brk', 'נשלח באיחור') : '');
@@ -370,11 +370,18 @@ window.App = function (root, N, C) {
       ${d.length ? `<h2>הסתיימו</h2>${d.map(card).join('')}` : ''}<p style="margin-top:16px">${N.web ? '' : pin()} ${btn('logout', 'יציאה מהאפליקציה', 'link')}</p></main>`;
   }
   const pairF = () => `<form data-f="pair" class="card" style="margin-bottom:12px"><h2 style="margin:0 0 4px">כניסה עם קוד מהטאבלט</h2><p class="mut" style="margin:0 0 10px">בטאבלט: הגדרות, ״חיבור מכשיר נוסף למנהל״, ואז ״קבלת קוד״.</p><label>הקוד, 10 ספרות<input name="code" inputmode="numeric" autocomplete="off" maxlength="16" required style="font-size:24px;text-align:center;direction:ltr"></label><div class="err" role="alert"></div><button class="btn full">כניסה עם קוד</button></form>`;
+  const IC = Object.fromEntries(Object.entries({
+    today: '<path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+    tasks: '<path d="M4 5h16v15H4z"/><path d="m8 12.500 3 3 5.500-6"/>', projs: '<path d="M3 11 12 4l9 7M5 10v10h14V10M9 20v-6h6v6"/>', sup: '<path d="M4 8 12 4l8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>',
+    chat: '<path d="M4 5h16v11h-9l-4 4v-4H4z"/>', places: '<path d="M12 21c4-4.500 6.500-7.700 6.500-11a6.500 6.500 0 0 0-13 0c0 3.300 2.500 6.500 6.500 11z"/><circle cx="12" cy="10" r="2.300"/>',
+    emps: '<circle cx="9" cy="8.500" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5.500a3.300 3.300 0 0 1 0 6.200M18 14.500c2 .9 3 2.900 3 5.500"/>',
+    sett: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>', more: '<circle cx="5" cy="12" r="1.400"/><circle cx="12" cy="12" r="1.400"/><circle cx="19" cy="12" r="1.400"/>' }).map(([k, v]) => [k, `<svg viewBox="0 0 24 24" aria-hidden="true">${v}</svg>`]));
+  IC.hours = IC.report = IC.clock;
   function mlogV() { return `<main class="nar"><div style="height:3vh"></div><img class="hero" src="logo-full.png" alt="אביחי פילו" style="width:150px"><h1 style="font-size:28px;text-align:center">כניסת מנהל</h1>${pairF()}<h2>או עם אימייל וסיסמה</h2><p class="mut">${C.mode === 'mgr' ? 'אותו אימייל ואותה סיסמה כמו בטאבלט.' : 'במכשיר נוסף כותבים את אותו אימייל ואותה סיסמה ולוחצים ״כניסה״. רק בפעם הראשונה בוחרים אימייל וסיסמה ולוחצים ״הגדרת מנהל חדש״.'}</p>
       <form class="card" data-f="mlog"><label>אימייל<input name="email" type="email" dir="ltr" required></label><label>סיסמה (6 תווים לפחות)<input name="pw" type="password" dir="ltr" minlength="6" required></label>
       <div class="err" role="alert">${esc(S.err)}</div><button class="btn full" value="in"${S.busy ? ' disabled' : ''}>כניסה</button>${C.mode === 'mgr' ? '' : `<div style="height:8px"></div><button class="sec full" value="new"${S.busy ? ' disabled' : ''}>הגדרת מנהל חדש</button>`}</form>
       <p style="text-align:center;margin-top:12px">${btn('forgot', 'שכחתי סיסמה', 'link')}${C.mode === 'mgr' ? '' : ' ' + btn('go', 'חזרה', 'link', 'who')}</p></main>`; }
-  const EMPNAV = () => `<nav>${[['today', 'שעון'], ['hours', 'השעות שלי'], ['sup', 'ציוד', unS()], ['chat', 'צ׳אט', unC()], ['places', 'מיקומים']].map(([k, t, n]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}${n ? ` <span class="dot">${n}</span>` : ''}</button>`).join('')}</nav>`;
+  const EMPNAV = () => `<nav>${[['today', 'שעון'], ['hours', 'השעות שלי'], ['sup', 'ציוד', unS()], ['chat', 'צ׳אט', unC()], ['places', 'מיקומים']].map(([k, t, n]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${k === 'today' ? IC.clock : k === 'hours' ? IC.tasks.replace('m8 12.500 3 3 5.500-6', 'M4 10h16M9 3v4M15 3v4') : IC[k]}<span>${t}</span>${n ? ` <span class="dot">${n}</span>` : ''}</button>`).join('')}</nav>`;
   const placeBar = x => `<div class="bar" style="margin:8px 0">${go(x, oldApk ? 'ניווט' : 'ניווט בוויז', 'btn')}${sendBtns(x)}</div>`;
   function mPlaces() {
     const L = places();
@@ -471,25 +478,42 @@ window.App = function (root, N, C) {
   }
   const actives = () => Object.entries(D.emps).filter(([, e]) => e.active).map(([u, e]) => ({ u, ...e })).sort((a, b) => a.name.localeCompare(b.name, 'he'));
   // בפלאפון מוצגות הלשוניות העיקריות, והשאר (lo) תחת ״עוד״
-  const MNAV = [['today', 'היום'], ['tasks', 'משימות'], ['projs', 'פרויקטים'], ['sup', 'ציוד'], ['chat', 'צ׳אט'], ['report', 'שעות', 1], ['places', 'מיקומים', 1], ['emps', 'עובדים', 1], ['sett', 'הגדרות', 1]];
-  const mMore = () => `<div class="rows">${MNAV.filter(x => x[2]).map(([k, t]) => `<button type="button" class="row" data-a="tab" data-v="${k}"><b class="g">${t === 'שעות' ? 'שעות וכסף' : t}</b></button>`).join('')}</div>`;
+  const MNAV = [['today', 'ראשי'], ['tasks', 'משימות'], ['projs', 'פרויקטים'], ['sup', 'ציוד'], ['chat', 'צ׳אט'], ['report', 'שעות', 1], ['places', 'מיקומים', 1], ['emps', 'עובדים', 1], ['sett', 'הגדרות', 1]];
+  const mMore = () => `<div class="rows">${MNAV.filter(x => x[2]).map(([k, t]) => `<button type="button" class="row" data-a="tab" data-v="${k}">${IC[k]}<b class="g">${t === 'שעות' ? 'שעות וכסף' : t}</b></button>`).join('')}</div>`;
   function mgr() {
     const T = { today: mToday, report: mReport, emps: mEmps, tasks: mTasks, projs: mProjs, places: mPlaces, sett: mSet, sup: mSup, chat: mChat, more: mMore }, nw = inbox().length;
-    return `<header><div>${BR}<h1 style="margin-top:6px">${{ today: 'היום, יום ' + dayName(ymd(now())) + ' ' + dm(ymd(now())), report: S.emp ? esc((D.emps[S.emp] || {}).name) : S.pj != null ? esc(pName(S.pj)) : 'שעות החודש', emps: 'עובדים', tasks: S.tp != null ? esc(S.tp ? pName(S.tp) : 'משימות כלליות') : 'משימות', projs: 'פרויקטים', places: 'מיקומים', sett: 'הגדרות', sup: 'חומר וציוד', chat: chatT(), more: 'עוד' }[S.tab]}</h1></div><span class="num" style="font-weight:700;font-size:20px" data-clock>${hms(now())}</span></header>
+    return `<header><div>${BR}<h1 style="margin-top:6px">${{ today: 'יום ' + dayName(ymd(now())) + ', ' + dm(ymd(now())), report: S.emp ? esc((D.emps[S.emp] || {}).name) : S.pj != null ? esc(pName(S.pj)) : 'שעות החודש', emps: 'עובדים', tasks: S.tp != null ? esc(S.tp ? pName(S.tp) : 'משימות כלליות') : 'משימות', projs: 'פרויקטים', places: 'מיקומים', sett: 'הגדרות', sup: 'חומר וציוד', chat: chatT(), more: 'עוד' }[S.tab]}</h1></div><span class="num" style="font-weight:700;font-size:20px" data-clock>${hms(now())}</span></header>
       <main>${S.online ? '' : `<div class="note">אין חיבור כרגע. מוצגים הנתונים האחרונים שנשמרו.</div>`}${S.rules ? '<div class="note">כדי להשתמש בפרויקטים צריך לעדכן פעם אחת את הכללים במאגר הנתונים. שאר האפליקציה עובדת כרגיל.</div>' : ''}${T[S.tab]()}</main>
-      <nav>${MNAV.map(([k, t, lo]) => { const n = k === 'tasks' ? nw : k === 'sup' ? unS() : k === 'chat' ? unC() : 0; return `<button type="button" class="${S.tab === k ? 'on' : ''}${lo ? ' lo' : ''}" data-a="tab" data-v="${k}">${t}${n ? ` <span class="dot">${n}</span>` : ''}</button>`; }).join('')}<button type="button" class="mo ${S.tab === 'more' || (MNAV.find(x => x[0] === S.tab) || [])[2] ? 'on' : ''}" data-a="tab" data-v="more">עוד</button></nav>`;
+      <nav><div class="side">${BR}</div>${MNAV.map(([k, t, lo]) => { const n = k === 'tasks' ? nw : k === 'sup' ? unS() : k === 'chat' ? unC() : 0; return `<button type="button" class="${S.tab === k ? 'on' : ''}${lo ? ' lo' : ''}" data-a="tab" data-v="${k}">${IC[k]}<span>${t}</span>${n ? ` <span class="dot">${n}</span>` : ''}</button>`; }).join('')}<button type="button" class="mo ${S.tab === 'more' || (MNAV.find(x => x[0] === S.tab) || [])[2] ? 'on' : ''}" data-a="tab" data-v="more">${IC.more}<span>עוד</span></button></nav>`;
   }
   function mToday() {
     const t = ymd(now()), E = actives();
     if (!E.length) return `<div class="card"><p>עוד אין עובדים. מוסיפים עובד, ושולחים לו קוד הצטרפות לטלפון.</p>${btn('addemp', 'הוספת עובד')}</div>`;
     const R = E.map(e => { const o = openOf(e.u), L = recent(e.u).filter(s => ymd(s.in) === t || (o && s.id === o.id)), l = L[L.length - 1], a = absOf(e.u, ym(now())).find(x => x.d === t);
-      const [r, c, g] = o ? o.brkStart ? [1, 'brk', tag('brk', 'בהפסקה')] : [0, 'in', tag('in', 'בעבודה')] : l ? [3, '', tag('', l.out ? 'יצא' : 'חסרה יציאה')] : a ? [4, '', tag('', ABS[a.type])] : [2, '', tag('bad', 'לא נכנס')];
-      return { r, c, h: `<button type="button" class="card ${c}" data-a="openemp" data-v="${e.u}"><span class="nm">${esc(e.name)}${g}</span>${projAt(e.u, now()) ? `<span class="mut">${esc(pName(projAt(e.u, now())))}</span>` : ''}<span class="num">${l ? `כניסה ${hm(L[0].in)}${l.out ? `, יציאה ${hm(l.out)}` : ''}<br><b>${dur(L.reduce((n, s) => n + net(s), 0))}</b> שעות היום` : '<span class="mut">אין רישום היום</span>'}</span></button>` }; }).sort((a, b) => a.r - b.r);
+      const [r] = o ? o.brkStart ? [1, 'brk', tag('brk', 'בהפסקה')] : [0, 'in', tag('in', 'בעבודה')] : l ? [3, '', tag('', l.out ? 'יצא' : 'חסרה יציאה')] : a ? [4, '', tag('', ABS[a.type])] : [2, '', tag('bad', 'לא נכנס')];
+      return { r, u: e.u, n: e.name, p: projAt(e.u, now()) ? pName(projAt(e.u, now())) : '', w: l ? (o ? 'בעבודה' : l.out ? 'יצא' : 'חסרה יציאה') : a ? ABS[a.type] : 'לא נכנס', ms: L.reduce((n, s) => n + net(s), 0) }; }).sort((a, b) => a.r - b.r);
     const P = E.flatMap(e => Object.keys(D.abs).flatMap(m => absOf(e.u, m)).filter(a => a.status === 'pending').map(a => ({ ...a, name: e.name })));
-    const I = inbox();
-    return `${I.length ? `<button type="button" class="note go" data-a="tab" data-v="tasks"><b>${I.length === 1 ? 'פנייה חדשה אחת' : I.length + ' פניות חדשות'}</b> ${I.length === 1 ? 'מחכה' : 'מחכות'} לחלוקה</button>` : ''}<div class="count num">${R.filter(r => r.r < 2).length} <small>מתוך ${E.length} עובדים נמצאים עכשיו</small></div>
-      ${P.length ? `<h2>ממתינים לאישור</h2><div class="rows" style="margin-bottom:16px">${P.map(a => `<div class="row"><span class="g"><b>${esc(a.name)}</b><br>${ABS[a.type]}, ${dm(a.d)}</span>${btn('absok', 'אישור', 'btn', a.u + '|' + a.d)}${btn('absno', 'דחייה', 'sec dan', a.u + '|' + a.d)}</div>`).join('')}</div>` : ''}
-      <div class="grid">${R.map(r => r.h).join('')}</div>`;
+    const I = inbox(), m = ym(now()), miss = E.flatMap(e => shiftsOf(e.u, m).filter(s => !s.out && !isOpen(s)).map(s => ({ e, s }))), TL = taskList().filter(x => !x.off), op = TL.filter(x => !tDone(x)), bad = op.filter(x => cntS(x, 'x')), sup = S.noCh ? [] : supList().filter(x => x.s !== 'v'), inN = R.filter(x => x.r < 2).length;
+    const W = [ // מה שמחכה להחלטה של המנהל
+      ...P.map(a => `<div class="row"><span class="g"><b>${esc(a.name)}</b> מבקש ${ABS[a.type]}<br><span class="mut num">${dm(a.d)}</span></span>${btn('absok', 'אישור', 'btn', a.u + '|' + a.d)}${btn('absno', 'דחייה', 'sec dan', a.u + '|' + a.d)}</div>`),
+      I.length ? `<button type="button" class="row" data-a="tab" data-v="tasks"><span class="g"><b>${I.length === 1 ? 'פנייה חדשה אחת' : I.length + ' פניות חדשות'}</b><br><span class="mut">${esc(I.slice(0, 2).map(q => q.title).join(', '))}</span></span>${tag('bad', 'לחלוקה')}</button>` : '',
+      ...miss.slice(0, 5).map(({ e, s }) => `<button type="button" class="row" data-a="openemp" data-v="${e.u}"><span class="g"><b>${esc(e.name)}</b> לא רשם יציאה<br><span class="mut num">${dm(ymd(s.in))}, כניסה ${hm(s.in)}</span></span>${tag('brk', 'לתיקון')}</button>`),
+      ...bad.slice(0, 5).map(x => `<button type="button" class="row" data-a="opentp" data-v="${esc(tProj(x))}"><span class="g"><b>${esc(x.title)}</b><br><span class="mut">${cntS(x, 'x') === 1 ? 'מטלה אחת לא נעשתה' : cntS(x, 'x') + ' מטלות לא נעשו'}</span></span>${tag('bad', '✗')}</button>`)].filter(Boolean);
+    // קורות היום: לכל עובד פס מהכניסה עד היציאה, על ציר שעות אחד
+    const d0 = at(t, '00:00'), segs = E.map(e => ({ e, L: recent(e.u).filter(s => (ymd(s.in) === t || isOpen(s))).map(s => ({ a: Math.max(s.in, d0), b: s.out || (isOpen(s) ? now() : s.in), s })) })), hr = x => (x - d0) / HR, A = segs.flatMap(x => x.L);
+    const h0 = Math.max(0, Math.floor(Math.min(7, ...A.map(x => hr(x.a))))), h1 = Math.min(24, Math.ceil(Math.max(18, hr(now()) + .5, ...A.map(x => hr(x.b))))), pc = h => ((h - h0) / (h1 - h0) * 100).toFixed(2) + '%', tk = []; for (let h = Math.ceil(h0 / 2) * 2; h <= h1; h += 2) tk.push(h);
+    const beam = R.map(x => { const L = segs.find(y => y.e.u === x.u).L; return `<button type="button" class="bm" data-a="openemp" data-v="${x.u}"><span class="who"><b>${esc(x.n)}</b><small>${x.p ? esc(x.p) : x.w}</small></span><span class="trk">${tk.map(h => `<i style="inset-inline-start:${pc(h)}"></i>`).join('')}${L.map(({ a, b, s }) => `<u class="${s.out ? 'dn' : isOpen(s) ? 'on' : 'ms'}" style="inset-inline-start:${pc(hr(a))};width:max(6px,${((b - a) / HR / (h1 - h0) * 100).toFixed(2)}%)"></u>${s.brkStart ? `<u class="bk" style="inset-inline-start:${pc(hr(Math.max(s.brkStart, d0)))};width:max(4px,${((now() - Math.max(s.brkStart, d0)) / HR / (h1 - h0) * 100).toFixed(2)}%)"></u>` : ''}`).join('')}${L.length ? '' : `<em>${x.w}</em>`}<s style="inset-inline-start:${pc(hr(now()))}"></s></span><span class="hrs num">${L.length ? dur(x.ms) : ''}</span></button>`; }).join('');
+    // שעות בכל יום, שבועיים אחרונים
+    const ds = []; for (let i = 13; i >= 0; i--) { const d = ymd(at(t, '12:00') - i * 24 * HR); ds.push({ d, h: Object.keys(D.emps).reduce((n, u) => n + shiftsOf(u, d.slice(0, 7)).filter(s => ymd(s.in) === d).reduce((k, s) => k + net(s), 0), 0) }); } const mx = Math.max(HR, ...ds.map(x => x.h)), tot14 = ds.reduce((n, x) => n + x.h, 0);
+    const H = projHours(m), pr = projs().map(p => ({ p, h: add(H[p.id]) })).filter(x => x.h > 0).sort((a, b) => b.h - a.h), pm0 = Math.max(1, ...pr.map(x => x.h));
+    const pan = (c, h, x, body) => `<section class="pan ${c}"><div class="ph"><h2>${h}</h2>${x || ''}</div>${body}</section>`;
+    return `<div class="top"><p class="now"><b class="num">${inN}</b><span>${inN === 1 ? 'עובד אחד בעבודה עכשיו' : 'עובדים בעבודה עכשיו'}<small>מתוך ${E.length}</small></span></p><div class="bar">${btn('newtask', 'משימה חדשה')}${S.noCh ? '' : btn('tochat', 'הודעה לכולם', 'sec')}${btn('tab', 'ייצוא שעות', 'sec', 'report')}</div></div>
+      <div class="dash" data-live="dash">${pan('day', 'היום בשטח', `<span class="lg"><i class="on"></i>בעבודה<i class="bk"></i>הפסקה<i class="dn"></i>סיים</span>`, `<div class="beams"><div class="ax"><span></span><span class="trk">${tk.map(h => `<i class="num" style="inset-inline-start:${pc(h)}">${p2(h)}:00</i>`).join('')}</span><span></span></div>${beam}</div>`)}
+      ${pan('wait', 'מחכה לך', W.length ? tag('bad', P.length + I.length + miss.length + bad.length) : '', W.length ? `<div class="rows">${W.join('')}</div>` : '<p class="mut emp0">הכול טופל. אין בקשות, פניות או תיקונים.</p>')}
+      ${pan('days', 'שעות עבודה בשבועיים האחרונים', `<b class="num">${dur(tot14)}</b>`, `<div class="cols">${ds.map(x => `<div class="${x.d === t ? 'td' : ''}" title="${dm(x.d)}: ${dur(x.h)}"><small class="num">${x.h ? Math.round(x.h / HR * 10) / 10 : ''}</small><u style="height:${Math.round(x.h / mx * 120)}px"></u><span>${dayName(x.d)}<br><span class="num">${+x.d.slice(8)}</span></span></div>`).join('')}</div>`)}
+      ${pan('prj', 'שעות לפי פרויקט, ' + MON[+m.slice(5) - 1], btn('gorep', 'לכל הפרויקטים', 'link'), pr.length ? pr.slice(0, 6).map(({ p, h }) => { const f = S.noPl ? null : fin(p.id, m); return `<button type="button" class="pb" data-a="gomoney" data-v="${p.id}"><span><b>${esc(p.name)}</b><b class="num">${dur(h)}</b></span><span class="tr"><u style="width:${(h / pm0 * 100).toFixed(1)}%"></u></span>${f && (f.inc || f.out) ? `<small>נשאר החודש ${nis(f.net)}</small>` : ''}</button>`; }).join('') : '<p class="mut emp0">עוד לא נרשמו שעות לפרויקטים החודש. משבצים עובדים בלשונית ״פרויקטים״.</p>')}
+      ${pan('tsk', 'משימות פתוחות', tag('', op.length), op.length ? `<div class="rows">${op.slice(0, 6).map(x => `<button type="button" class="row" data-a="opentp" data-v="${esc(tProj(x))}"><span class="g"><b>${esc(x.title)}</b><br><span class="mut">${esc(x.projName || 'בלי פרויקט')}</span></span>${itemsOf(x).length ? `<b class="num" dir="ltr">${cntS(x, 'v')}/${itemsOf(x).length}</b>` : ''}</button>`).join('')}</div>${op.length > 6 ? btn('tab', 'לכל המשימות', 'link', 'tasks') : ''}` : '<p class="mut emp0">אין משימות פתוחות.</p>')}
+      ${S.noCh ? '' : pan('sp', 'ציוד חסר', tag('', sup.length), sup.length ? `<div class="rows">${sup.slice(0, 6).map(x => `<button type="button" class="row" data-a="tab" data-v="sup"><span class="g"><b>${esc(x.t)}</b><br><span class="mut">${x.k === 'low' ? 'חוסר במחסן' : KN[x.k]}${x.cn ? ', ' + esc(x.cn) : ''}</span></span>${x.s === 'x' ? tag('bad', 'אין') : ''}</button>`).join('')}</div>${sup.length > 6 ? btn('tab', 'לכל הרשימה', 'link', 'sup') : ''}` : '<p class="mut emp0">הרשימות ריקות.</p>')}</div>`;
   }
   const inMonth = () => Object.entries(D.emps).map(([u, e]) => ({ u, ...e })).filter(e => e.active || shiftsOf(e.u, S.month).length || absOf(e.u, S.month).length).sort((a, b) => a.name.localeCompare(b.name, 'he'));
   function mReport() {
@@ -661,7 +685,7 @@ window.App = function (root, N, C) {
     }
     paint();
   }
-  function paint() { S.stale = false; root.innerHTML = V[S.scr]() + (S.dlg ? `<div class="ov"><div class="dlg" role="dialog" aria-modal="true">${DL[S.dlg[0]](S.dlg[1])}</div></div>` : ''); filterPl(); down(); markSeen(); }
+  function paint() { S.stale = false; root.classList.toggle('mgr', S.scr === 'main' && !!ses && ses.role === 'mgr'); root.classList.toggle('in', S.scr === 'main'); root.innerHTML = V[S.scr]() + (S.dlg ? `<div class="ov"><div class="dlg" role="dialog" aria-modal="true">${DL[S.dlg[0]](S.dlg[1])}</div></div>` : ''); filterPl(); down(); markSeen(); }
   let dk = ''; function down() { const m = root.querySelector('.msgs'); if (!m) { dk = ''; return; } const k = S.room + m.children.length + (m.lastElementChild || {}).textContent; if (k !== dk) { dk = k; window.scrollTo(0, document.body.scrollHeight); } }
   let clr = false; function readBox() { // מה שמוצג על המסך כבר לא חדש
     if (!ses || !ses.role || ses.role === 'proj' || S.noCh || S.scr !== 'main' || document.hidden || S.dlg || clr) return;
@@ -775,6 +799,7 @@ window.App = function (root, N, C) {
     supdel: async v => { const o = D.sup[v]; delete D.sup[v]; paint(); try { await db('PATCH', '', { [`supplies/${v}`]: null }); } catch (e) { D.sup[v] = o; paint(); toast(MSG[e.message] || MSG.srv); } },
     supwa: () => { const L = supList().filter(x => supFit(x, S.cur) && x.s !== 'v'); wa(['buy', 'store', 'low', 'todo'].map(k => [k, L.filter(x => x.k === k)]).filter(([, R]) => R.length).map(([k, R]) => `*${KN[k]}*\n` + R.map(x => '- ' + x.t).join('\n')).join('\n\n')); },
     trip: v => mw({ [`trips/${ses.uid}`]: { k: v, at: SV }, ...note(all(), 's', `${myName()} הולך ${v === 'store' ? 'למחסן' : 'לקניות'}`, 'צריך משהו? כותבים ברשימת הציוד.') }, 'כולם קיבלו הודעה'), tripend: () => mw({ [`trips/${ses.uid}`]: null }),
+    tochat: () => { A.tab('chat'); A.room('g'); }, gorep: () => { S.month = ym(now()); S.tab = 'report'; S.by = 'proj'; S.pj = null; S.emp = null; paint(); window.scrollTo(0, 0); },
     pk: v => { S.pk = v; paint(); }, gomoney: v => { S.tp = null; S.month = ym(now()); S.tab = 'report'; S.by = 'proj'; S.emp = null; A.openpj(v); },
     addmny: v => open('addmny', v), edmny: v => open('edmny', v), bill: v => open('bill', v), rates: () => open('rates'), delmny: v => { const [q, id] = v.split('|'); return mw({ [`money/proj/${q}/items/${id}`]: null }, 'נמחק'); },
     itadd: () => { const b = root.querySelector('[data-items]'); b.insertAdjacentHTML('beforeend', itRow('', '')); b.lastElementChild.querySelector('input').focus(); },
@@ -933,11 +958,12 @@ window.App = function (root, N, C) {
   const tick = setInterval(() => { root.querySelectorAll('[data-clock]').forEach(c => { c.textContent = hms(now()); }); const x = root.querySelector('[data-tot]'); if (x && ses) x.textContent = durS(todayMs(ses.uid)); }, 1000);
   setInterval(() => { if (S.scr === 'main' && !document.hidden) draw(); }, 30000);
   setInterval(() => { if (S.scr === 'main' && !document.hidden && out.length) refresh(); }, 20000);
-  setInterval(() => { if (S.scr === 'main' && !document.hidden) { live(); if (S.tab === 'sup' || S.tab === 'chat' || S.tpl === 'sup' || !es || es.readyState === 2) pull(); } }, 15000);
-  setInterval(() => { if (S.scr === 'main' && !document.hidden) refresh(); }, 180000);
+  setInterval(() => { if (S.scr === 'main' && !hid()) { live(); if (S.tab === 'sup' || S.tab === 'chat' || S.tpl === 'sup' || !es || es.readyState === 2) pull(); } }, 15000);
+  setInterval(() => { if (S.scr === 'main' && !hid()) refresh(); }, 180000);
+  setInterval(() => { if (S.scr === 'main' && !document.hidden && ses && ses.role === 'mgr' && S.tab === 'today' && !S.dlg) refresh(); }, 60000);
 
   if (!url || !key) S.scr = 'cfg'; else if (ses && ses.role) { S.scr = 'main'; refresh(); } else S.scr = 'who';
   paint();
   if (S.scr === 'who' && C.mode === 'proj' && C.code) setTimeout(() => { const f = root.querySelector('[data-f=join]'); if (f) F.join(f); }, 0); // הקישור כולל את הקוד
-  return { cb, refresh, live: pull, tick, back: () => { if (S.dlg) close(); else if (S.room) A.rooms(); else if (S.emp || S.pj != null || S.tp != null) A.back(); else if (S.scr === 'mlog') A.go('who'); else if (S.scr === 'main' && ses.role !== 'proj' && S.tab !== 'today') A.tab('today'); else return false; return true; }, resume: () => { if (S.scr === 'main') refresh(); }, saved: ok => toast(ok ? 'הקובץ נשמר' : 'הקובץ לא נשמר') };
+  return { cb, refresh, toast, live: pull, tick, back: () => { if (S.dlg) close(); else if (S.room) A.rooms(); else if (S.emp || S.pj != null || S.tp != null) A.back(); else if (S.scr === 'mlog') A.go('who'); else if (S.scr === 'main' && ses.role !== 'proj' && S.tab !== 'today') A.tab('today'); else return false; return true; }, resume: () => { if (S.scr === 'main') refresh(); }, saved: ok => toast(ok ? 'הקובץ נשמר' : 'הקובץ לא נשמר') };
 };
