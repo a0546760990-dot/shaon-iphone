@@ -9,7 +9,7 @@
   if (!installed && !inWeb && !ios) {
     // באנדרואיד מתקינים את האפליקציה עצמה
     root.innerHTML = `<main class="nar"><div style="height:4vh"></div><img src="icon-180.png" alt="" width="84" height="84" style="border-radius:19px"><h1 style="font-size:28px;margin:12px 0">שעון נוכחות לאנדרואיד</h1>
-      <div class="card"><p>מורידים את הקובץ, פותחים אותו ומאשרים התקנה. אחר כך כותבים את מספר הטלפון שלכם.</p><a class="lnk" href="shaon-nochehut.apk?v=19" download style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הורדת האפליקציה</a></div>
+      <div class="card"><p>מורידים את הקובץ, פותחים אותו ומאשרים התקנה. אחר כך כותבים את מספר הטלפון שלכם.</p><a class="lnk" href="shaon-nochehut.apk?v=20" download style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הורדת האפליקציה</a></div>
       <div class="card" style="margin-top:12px"><b>ההתקנה נחסמת?</b><p style="margin:6px 0 12px">אפשר לעבוד בלי להתקין. זו אותה אפליקציה, עם סמל על מסך הבית.</p><a class="lnk" href="?web=1" style="border:1px solid var(--ink);border-radius:10px;text-decoration:none">המשך בלי התקנה</a></div></main>`;
   } else if (!installed && !inWeb) {
     // הקוד נשמר רק באפליקציה שבמסך הבית, ולכן קודם מתקינים
