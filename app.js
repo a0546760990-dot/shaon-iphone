@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 20; // זהה למספר ב־version.txt
+  const VER = 21; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:40', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -222,7 +222,7 @@ window.App = function (root, N, C) {
   async function heal() {
     if (S.rules) return; const P = {}, E = actives(), key = o => JSON.stringify(Object.entries(o || {}).sort());
     for (const t of taskList()) {
-      if (!t.title) { P[`tasks/${t.id}`] = null; continue; } // שארית של משימה שנמחקה
+      if (!String(t.title || '').trim()) { P[`tasks/${t.id}`] = null; continue; } // שארית של משימה שנמחקה
       const names = solo(t) ? null : Object.fromEntries(E.filter(e => forU(t, e.u)).map(e => [e.u, e.name])), off = !!D.projs[t.proj] && !(D.projs[main(t.proj)] || {}).active;
       if (key(names) !== key(t.names)) P[`tasks/${t.id}/names`] = names;
       if (off !== !!t.off) P[`tasks/${t.id}/off`] = off || null;
@@ -565,10 +565,11 @@ window.App = function (root, N, C) {
       if (S.tp && S.tpl === 'sup') return `${btn('back', 'חזרה לכל המשימות', 'link')}${ptabs(S.tp, 'opsup')}${supV({ to: '', ctx: 'p|' + S.tp })}`;
       if (S.tp && S.tpl) return `${btn('back', 'חזרה לכל המשימות', 'link')}${ptabs(S.tp, 'oploc')}${mLoc(S.tp)}`;
       return `${btn('back', 'חזרה לכל המשימות', 'link')}${ptabs(S.tp, 'opentp')}<div class="bar">${S.tp && isInst(S.tp) ? '' : btn('newtask', 'משימה חדשה', 'btn', S.tp)}${q.nw.length + q.open.length + q.done.length ? btn('delmany', 'מחיקת משימות', 'sec', S.tp) : ''}</div>${sec('פניות חדשות', q.nw, reqCard, 'bad')}${sec('פתוחות', q.open, taskCard, 'brk')}${sec('בוצעו', q.done.slice(0, 30), taskCard, 'ok')}${q.nw.length + q.open.length + q.done.length ? '' : `<div class="card mut">${S.tp && isInst(S.tp) ? 'אין פניות מהמוסד הזה.' : 'אין כאן משימות. לוחצים על ״משימה חדשה״.'}</div>`}`; }
-    const I = inbox(), P = [...projs().map(p => [p.id, p.name]), ['', 'כללי, ללא פרויקט'], ...insts().map(p => [p.id, 'מוסד: ' + p.name])];
+    const I = inbox(), A0 = taskList().sort((a, b) => tDone(a) - tDone(b)), P = [...projs().map(p => [p.id, p.name]), ...((q => q.open.length + q.done.length)(tasksOf('')) ? [['', 'משימות בלי פרויקט']] : []), ...insts().map(p => [p.id, 'מוסד: ' + p.name])];
     return `<div class="bar">${btn('newtask', 'משימה חדשה')}${taskList().length + I.length ? btn('delmany', 'מחיקת משימות', 'sec', 'all') : ''}</div><div class="grid">${P.map(([id, name]) => { const q = tasksOf(id);
       return `<button type="button" class="card ${q.nw.length ? 'hot' : q.open.length ? 'brk' : ''}" data-a="opentp" data-v="${id}"><span class="nm">${esc(name)}</span><span class="ch">${q.nw.length ? tag('bad', q.nw.length === 1 ? 'חדשה אחת' : q.nw.length + ' חדשות') : ''}${q.open.length ? tag('brk', q.open.length === 1 ? 'פתוחה אחת' : q.open.length + ' פתוחות') : ''}${(n => n ? tag('bad', n === 1 ? 'מטלה שלא נעשתה' : n + ' מטלות לא נעשו') : '')(q.open.reduce((n, t) => n + cntS(t, 'x'), 0))}${q.done.length ? tag('ok', q.done.length === 1 ? 'בוצעה אחת' : q.done.length + ' בוצעו') : ''}${q.nw.length + q.open.length + q.done.length ? '' : '<span class="mut">אין משימות</span>'}</span></button>`; }).join('')}</div>
-      ${I.length ? `<h2>מחכות לחלוקה ${tag('bad', I.length)}</h2>${I.map(reqCard).join('')}` : ''}`;
+      ${I.length ? `<h2>מחכות לחלוקה ${tag('bad', I.length)}</h2>${I.map(reqCard).join('')}` : ''}
+      ${A0.length ? `<h2>כל המשימות ${tag('', A0.length)}</h2><div class="rows">${A0.slice(0, 100).map(t => `<div class="row"><span class="g"><b>${esc(t.title)}</b><br><span class="mut">${esc(t.projName || 'בלי פרויקט')} · ${tDone(t) ? 'בוצעה' : 'פתוחה'}${t.off ? ' · הפרויקט סגור' : ''}</span></span>${btn('taskedit', 'עריכה', 'sec', t.id)}${btn('taskdel', 'מחיקה', 'sec dan', t.id)}</div>`).join('')}</div>` : ''}`;
   }
   function mSet() {
     const c = S.form || (S.form = cfg());
