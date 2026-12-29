@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 16; // זהה למספר ב־version.txt
+  const VER = 17; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:40', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -163,10 +163,10 @@ window.App = function (root, N, C) {
 
   // ---------- ציוד, צ׳אט והתראות ----------
   // roster/עובד: {n: שם}. המנהל מעדכן, וכולם קוראים, כדי שעובדים יוכלו לכתוב זה לזה
-  // supplies/id: {k: buy|store|todo, t, by, n, at, to: למי, proj, task, cn: שם לתצוגה, s: v|x, sby, sn, sat}
+  // supplies/id: {k: buy|store|low|todo, t, by, n, at, to: למי, proj, task, cn: שם לתצוגה, s: v|x, sby, sn, sat}
   // trips/עובד: {k: buy|store, at}: מי בדרך למחסן או לקניות
   // chat/g/id ו-dm/חדר/id: {t, by, n, at}. inbox/עובד/id: {at, by, k: s|t|g|d, ref, title, text}. מה שלא נקרא עדיין; נמחק כשנכנסים למסך שלו
-  const KN = { buy: 'לקנות', store: 'מחסן', todo: 'לעשות' }, msgs = {};
+  const KN = { buy: 'לקנות', store: 'מחסן', low: 'חוסר ציוד כללי במחסן', todo: 'לעשות' }, msgs = {};
   const rname = u => u === ses.uid ? 'אני' : (D.roster[u] || {}).n || (D.emps[u] || {}).name || 'עובד', myName = () => (D.roster[ses.uid] || {}).n || (D.me || {}).name || 'אביחי';
   const mates = () => Object.entries(D.roster).filter(([u]) => u !== ses.uid).map(([u, x]) => ({ u, ...x })).sort((a, b) => !!b.m - !!a.m || a.n.localeCompare(b.n, 'he'));
   const room = u => u === 'g' ? 'chat/g' : 'dm/' + [ses.uid, u].sort().join('_');
@@ -180,8 +180,8 @@ window.App = function (root, N, C) {
   const supFit = (x, f) => (!f.to || x.to === f.to) && (!f.ctx || (f.ctx === 'g' ? !x.task && !x.proj : f.ctx[0] === 't' ? x.task === f.ctx.slice(2) : x.proj === f.ctx.slice(2)));
   const supCtx = c => { if (!c || c === 'g') return {}; const id = c.slice(2); if (c[0] === 'p') return { proj: id, cn: D.projs[id] ? pName(id) : (D.me || {}).projName || 'פרויקט' };
     const t = D.tasks[id]; if (!t) return {}; const x = { task: id, cn: solo(t) ? 'משימה אישית' : t.title }; if (t.proj) x.proj = D.projs[t.proj] ? main(t.proj) : t.proj; return x; };
-  const supNew = (k, t, f, quiet) => { const x = { k, t: t.slice(0, 120), by: ses.uid, n: myName(), at: SV, ...supCtx(f.ctx) }; if (f.to) x.to = f.to; const W = trips(k).map(q => q.u);
-    return { [`supplies/${uidKey()}`]: x, ...(quiet ? {} : note(f.to ? [f.to] : W.length ? W : all(), 's', `${myName()}: ${k === 'buy' ? 'לקנות' : k === 'store' ? 'להביא מהמחסן' : 'לעשות'}`, t + (x.cn ? ', ' + x.cn : ''))) }; };
+  const supNew = (k, t, f, quiet) => { const x = { k, t: t.slice(0, 120), by: ses.uid, n: myName(), at: SV, ...supCtx(f.ctx) }; if (f.to) x.to = f.to; const W = trips(k === 'low' ? 'buy' : k).map(q => q.u); // חוסר במחסן מצלצל אצל המנהל ואצל מי שבקניות
+    return { [`supplies/${uidKey()}`]: x, ...(quiet ? {} : note(f.to ? [f.to] : k === 'low' ? [...W, ...all().filter(u => D.roster[u].m)] : W.length ? W : all(), 's', `${myName()}: ${k === 'buy' ? 'לקנות' : k === 'store' ? 'להביא מהמחסן' : k === 'low' ? 'חסר במחסן' : 'לעשות'}`, t + (x.cn ? ', ' + x.cn : ''))) }; };
   // בפתיחת משימה: שורה לכל פריט
   const supF = () => S.noCh ? '' : `<fieldset><legend>חומר וציוד (לא חובה)</legend><p class="mut" style="margin:0 0 4px">כל פריט בשורה משלו.</p><label>לקנות<textarea name="sbuy" rows="2" maxlength="1500" style="width:100%;font:inherit"></textarea></label><label>מחסן<textarea name="sstore" rows="2" maxlength="1500" style="width:100%;font:inherit"></textarea></label></fieldset>`;
   const taskExtra = (f, id, t) => { if (S.noCh) return {}; const P = {}, old = D.tasks[id]; D.tasks[id] = t; for (const k of ['buy', 'store']) for (const l of (f['s' + k] ? f['s' + k].value : '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 40)) Object.assign(P, supNew(k, l, { ctx: 't|' + id }, true)); if (old) D.tasks[id] = old; else delete D.tasks[id];
@@ -374,9 +374,9 @@ window.App = function (root, N, C) {
     const I = [x.by === ses.uid ? 'כתבתי' : 'כתב: ' + esc(x.n || ''), !f.to && x.to ? 'ל' + esc(x.to === ses.uid ? 'י' : rname(x.to)) : '', x.cn && !f.ctx ? esc(x.cn) : '', x.s === 'v' ? 'בוצע' + (x.sn ? ', ' + esc(x.sn) : '') : x.s === 'x' ? 'אין' + (x.sn ? ', ' + esc(x.sn) : '') : ''].filter(Boolean).join(' · ');
     return `<div class="it ${x.s || ''}">${b('v', '✓', 'בוצע')}${b('x', '✗', 'אין')}<span class="g">${esc(x.t)}<small>${I}</small></span>${ses.role === 'mgr' || x.by === ses.uid ? `<button type="button" class="link del" data-a="supdel" data-v="${x.id}" aria-label="מחיקת ${esc(x.t)}">✕</button>` : ''}</div>`; }
   function supV(f) {
-    if (S.noCh) return NOCH(); S.cur = f; const L = supList().filter(x => supFit(x, f)), K = f.to ? ['buy', 'store', 'todo'] : ['buy', 'store'], pend = L.filter(x => x.s !== 'v').length;
-    return `<div class="sups">${K.map(k => { const R = L.filter(x => x.k === k); return `<section class="card tk"><h3>${KN[k]}</h3><div data-live="${k}">${R.length ? `<div class="cl">${R.map(x => supRow(x, f)).join('')}</div>` : '<p class="mut" style="margin:6px 0 10px">הרשימה ריקה.</p>'}</div>
-      <form data-f="sup" data-v="${k}" class="say"><input name="t" maxlength="120" autocomplete="off" data-draft="sup-${k}" value="${esc(draft['sup-' + k] || '')}" placeholder="${k === 'todo' ? 'מה לעשות?' : 'מה צריך?'}" aria-label="הוספה: ${KN[k]}"><button class="btn">הוספה</button></form></section>`; }).join('')}</div>${pend ? `<p>${btn('supwa', 'שליחת הרשימה בוואטסאפ', 'link')}</p>` : ''}`;
+    if (S.noCh) return NOCH(); S.cur = f; const L = supList().filter(x => supFit(x, f)), K = f.to ? ['buy', 'store', 'todo'] : f.ctx && f.ctx !== 'g' ? ['buy', 'store'] : ['buy', 'store', 'low'], pend = L.filter(x => x.s !== 'v').length;
+    return `<div class="sups">${K.map(k => { const R = L.filter(x => x.k === k); return `<section class="card tk"><h3>${KN[k]}</h3>${k === 'low' ? '<p class="mut" style="margin:0 0 8px">מה נגמר או חסר. ✓ הושלם, ✗ לא הושג.</p>' : ''}<div data-live="${k}">${R.length ? `<div class="cl">${R.map(x => supRow(x, f)).join('')}</div>` : '<p class="mut" style="margin:6px 0 10px">הרשימה ריקה.</p>'}</div>
+      <form data-f="sup" data-v="${k}" class="say new"><span class="sq" aria-hidden="true"></span><input name="t" maxlength="120" enterkeyhint="next" autocomplete="off" data-draft="sup-${k}" value="${esc(draft['sup-' + k] || '')}" placeholder="${k === 'todo' ? 'מה לעשות?' : k === 'low' ? 'למשל: ברגים' : 'מה צריך?'}" aria-label="הוספה: ${KN[k]}"><button class="btn" aria-label="הוספת שורה">+ עוד</button></form></section>`; }).join('')}</div>${pend ? `<p>${btn('supwa', 'שליחת הרשימה בוואטסאפ', 'link')}</p>` : ''}`;
   }
   // בתוך העמוד של ציוד אפשר לבחור למי ולמה הרשימה שייכת
   function mSup() {
@@ -731,9 +731,9 @@ window.App = function (root, N, C) {
     room: v => { S.room = v; S.rl = ''; dk = ''; paint(); window.scrollTo(0, document.body.scrollHeight); getMsgs(v).then(draw, () => toast(MSG.net)); }, rooms: () => { S.room = null; S.rl = ''; paint(); }, rl: v => { S.rl = v; paint(); },
     supt: v => { S.tab = 'sup'; S.tp = null; S.pj = null; S.sctx = v; S.sto = ''; paint(); window.scrollTo(0, 0); }, opsup: v => { S.tab = 'tasks'; S.pj = null; S.tp = v; S.tpl = 'sup'; paint(); window.scrollTo(0, 0); },
     supchk: async v => { const [id, x] = v.split('|'), o = D.sup[id]; if (!o) return; const s = o.s === x ? null : x, was = { ...o }; D.sup[id] = { ...o, s, sby: ses.uid, sn: myName(), sat: now() }; paint();
-      try { await db('PATCH', '', { ...Object.fromEntries(Object.entries({ s, sby: s && ses.uid, sn: s && myName(), sat: s && SV }).map(([k, w]) => [`supplies/${id}/${k}`, w])), ...(s === 'x' ? note([o.by], 's', `${myName()}: אין ${o.t}`, o.k === 'store' ? 'לא נמצא במחסן' : o.k === 'buy' ? 'לא נקנה' : 'לא נעשה') : {}) }); } catch (e) { D.sup[id] = was; paint(); toast(MSG[e.message] || MSG.srv); } },
+      try { await db('PATCH', '', { ...Object.fromEntries(Object.entries({ s, sby: s && ses.uid, sn: s && myName(), sat: s && SV }).map(([k, w]) => [`supplies/${id}/${k}`, w])), ...(s === 'x' ? note([o.by], 's', `${myName()}: אין ${o.t}`, o.k === 'store' ? 'לא נמצא במחסן' : o.k === 'buy' ? 'לא נקנה' : o.k === 'low' ? 'לא הושג' : 'לא נעשה') : {}) }); } catch (e) { D.sup[id] = was; paint(); toast(MSG[e.message] || MSG.srv); } },
     supdel: async v => { const o = D.sup[v]; delete D.sup[v]; paint(); try { await db('PATCH', '', { [`supplies/${v}`]: null }); } catch (e) { D.sup[v] = o; paint(); toast(MSG[e.message] || MSG.srv); } },
-    supwa: () => { const L = supList().filter(x => supFit(x, S.cur) && x.s !== 'v'); wa(['buy', 'store', 'todo'].map(k => [k, L.filter(x => x.k === k)]).filter(([, R]) => R.length).map(([k, R]) => `*${KN[k]}*\n` + R.map(x => '- ' + x.t).join('\n')).join('\n\n')); },
+    supwa: () => { const L = supList().filter(x => supFit(x, S.cur) && x.s !== 'v'); wa(['buy', 'store', 'low', 'todo'].map(k => [k, L.filter(x => x.k === k)]).filter(([, R]) => R.length).map(([k, R]) => `*${KN[k]}*\n` + R.map(x => '- ' + x.t).join('\n')).join('\n\n')); },
     trip: v => mw({ [`trips/${ses.uid}`]: { k: v, at: SV }, ...note(all(), 's', `${myName()} הולך ${v === 'store' ? 'למחסן' : 'לקניות'}`, 'צריך משהו? כותבים ברשימת הציוד.') }, 'כולם קיבלו הודעה'), tripend: () => mw({ [`trips/${ses.uid}`]: null }),
     pk: v => { S.pk = v; paint(); }, gomoney: v => { S.tp = null; S.month = ym(now()); S.tab = 'report'; S.by = 'proj'; S.emp = null; A.openpj(v); },
     addmny: v => open('addmny', v), edmny: v => open('edmny', v), bill: v => open('bill', v), rates: () => open('rates'), delmny: v => { const [q, id] = v.split('|'); return mw({ [`money/proj/${q}/items/${id}`]: null }, 'נמחק'); },

@@ -93,3 +93,4 @@ textarea{border:1px solid #9fb0a7;border-radius:10px;padding:10px;font-size:16px
 .app .del{flex:none;min-width:40px;min-height:44px;padding:0;text-decoration:none;color:var(--mut)}
 .app .msgs{display:flex;flex-direction:column;gap:8px;margin:12px 0;min-height:40vh}.app .msg{align-self:flex-start;max-width:82%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px;overflow-wrap:anywhere}.app .msg.me{align-self:flex-end;background:#e4f3ea;border-color:#c5e3d1}
 .app .msg b{display:block;font-size:13px;color:var(--out)}.app .msg small{display:block;color:var(--mut);font-size:12px;margin-top:2px}.app .msg span{white-space:pre-wrap}
+.app .say.new{align-items:center;border:1px dashed var(--line);border-radius:10px;padding:8px 10px}.app .say.new .sq{width:36px;height:36px;min-height:0}
