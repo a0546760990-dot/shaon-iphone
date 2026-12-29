@@ -23,6 +23,15 @@
       note: j => { if (!desk || !document.hidden || !window.Notification || Notification.permission !== 'granted') return false; const x = JSON.parse(j), n = new Notification(x.title, { body: x.text, icon: 'icon-192.png' }); n.onclick = () => { window.focus(); n.close(); }; return true; },
       bg: desk,
       wa: t => { if (desk) window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank'); else location.href = 'whatsapp://send?text=' + encodeURIComponent(t); },
+      oneShare: !desk,
+      // בטלפון נפתחת רשימת האפליקציות עם הקובץ. במחשב הקובץ יורד, ונפתח וואטסאפ או מייל
+      sendFile: (to, name, mime, b, title, text, mail) => {
+        const u = Uint8Array.from(atob(b), c => c.charCodeAt(0)), f = new File([u], name, { type: mime });
+        if (!desk && navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title }).catch(() => { }); return; }
+        const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        if (to === 'wa') window.open('https://web.whatsapp.com/', '_blank'); else if (to === 'mail') location.href = `mailto:${encodeURIComponent(mail)}?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
+        window._app.toast(to === 'any' ? 'הקובץ ירד לתיקיית ההורדות.' : 'הקובץ ירד. גוררים אותו מההורדות אל ההודעה.');
+      },
       share: t => { if (navigator.share && !desk) navigator.share({ text: t }).catch(() => { }); else navigator.clipboard.writeText(t).then(() => window._app.toast('הועתק. מדביקים בהודעה.'), () => window._app.toast('ההעתקה נחסמה בדפדפן.')); },
       save: (n, b) => {
         if (desk) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = n; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); window._app.saved(true); return; }
@@ -37,7 +46,7 @@
       addEventListener('beforeinstallprompt', e => { e.preventDefault(); bar('<b>התוכנה מוכנה להתקנה.</b> היא תופיע כסמל בשולחן העבודה ותיפתח בחלון משלה.', () => { e.prompt(); }); });
       addEventListener('appinstalled', () => { hint.innerHTML = ''; });
     } else if (!installed) {
-      const apk = '<p style="margin:0 0 8px"><b>באנדרואיד מומלץ להתקין את האפליקציה.</b> רק היא שולחת התראה כשעובד נכנס או יוצא.</p><a class="lnk" href="shaon-nochehut.apk?v=22" download style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הורדת האפליקציה</a><p class="mut" style="margin:8px 0 0">אחרי ההתקנה פותחים אותה ולוחצים למטה ״אני המנהל״.</p>';
+      const apk = '<p style="margin:0 0 8px"><b>באנדרואיד מומלץ להתקין את האפליקציה.</b> רק היא שולחת התראה כשעובד נכנס או יוצא.</p><a class="lnk" href="shaon-nochehut.apk?v=24" download style="background:var(--ink);color:#fff;border-radius:10px;text-decoration:none">הורדת האפליקציה</a><p class="mut" style="margin:8px 0 0">אחרי ההתקנה פותחים אותה ולוחצים למטה ״אני המנהל״.</p>';
       const show = (h, f) => { hint.innerHTML = `<div class="app" style="min-height:0"><main class="nar" style="padding-bottom:0"><div class="card">${apk}<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">${h}</div></main></div>`; if (f) hint.querySelector('button').onclick = f; };
       show('<p class="mut" style="margin:0">בלי התקנה: בתפריט של הדפדפן (שלוש נקודות) בוחרים ״הוספה למסך הבית״.</p>');
       addEventListener('beforeinstallprompt', e => { e.preventDefault(); show('<button type="button" class="sec full">בלי התקנה: הוספה למסך הבית</button>', () => { e.prompt(); }); });
