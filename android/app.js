@@ -1,6 +1,6 @@
 window.App = function (root, N, C) {
   'use strict';
-  const VER = 11; // זהה למספר ב־version.txt
+  const VER = 12; // זהה למספר ב־version.txt
   const MIN = 60000, HR = 3600000, MAXOPEN = 16 * HR, SV = { '.sv': 'timestamp' };
   const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'], MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
   const ABS = { vacation: 'חופש', sick: 'מחלה' }, DEF = { morning: '08:40', evening: '17:00', days: [0, 1, 2, 3, 4], deduct: true, needLoc: false }, FAR = 4102444800000;
@@ -138,6 +138,10 @@ window.App = function (root, N, C) {
   const gmap = x => 'https://www.google.com/maps/search/?api=1&query=' + enc(ll(x) || x.addr);
   const oldApk = !N.web && !N.resolve; // התקנה ישנה פותחת רק את מפות גוגל
   const go = (x, t, c) => `<a class="${c} abtn" href="${esc(oldApk ? gmap(x) : waze(x))}" target="_blank" rel="noopener">${t}</a>`;
+  // בלי קישור גוגל, כדי שהנהג יקבל קישור אחד ברור
+  const plText = x => `*${x.name}*${x.note ? '\n' + x.note : ''}${x.addr && x.addr !== x.note ? '\n' + x.addr : ''}\nניווט בוויז:\n${waze(x)}`;
+  const wa = t => N.wa ? N.wa(t) : N.share(t); // בהתקנה ישנה נפתחת רשימה שבה בוחרים וואטסאפ
+  const pickedPl = () => { const L = [...root.querySelectorAll('.dlg [name=pl]:checked')].map(i => D.places[i.value]).filter(Boolean), e = root.querySelector('.dlg .err'); if (!L.length && e) e.textContent = 'צריך לסמן לפחות מיקום אחד.'; return L; };
   const mayEdit = x => ses.role === 'mgr' || x.by === ses.uid;
   function geohash(h) { const B = '0123456789bcdefghjkmnpqrstuvwxyz', la = [-90, 90], ln = [-180, 180]; let e = true; for (const c of h.toLowerCase()) { const v = B.indexOf(c); if (v < 0) return null; for (let b = 4; b >= 0; b--) { const R = e ? ln : la, m = (R[0] + R[1]) / 2; R[v >> b & 1 ? 0 : 1] = m; e = !e; } } return [(la[0] + la[1]) / 2, (ln[0] + ln[1]) / 2]; }
   // מוצא קואורדינטות בתוך קישור של וויז, גוגל או וואטסאפ, או במספרים שהודבקו
@@ -295,14 +299,14 @@ window.App = function (root, N, C) {
       ${d.length ? `<h2>הסתיימו</h2>${d.map(card).join('')}` : ''}<p style="margin-top:16px">${N.web ? '' : pin()} ${btn('logout', 'יציאה מהאפליקציה', 'link')}</p></main>`;
   }
   const EMPNAV = () => `<nav>${[['today', 'שעון ומשימות'], ['places', 'מיקומים']].map(([k, t]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-a="tab" data-v="${k}">${t}</button>`).join('')}</nav>`;
-  const placeBar = x => `<div class="bar" style="margin:8px 0">${go(x, oldApk ? 'ניווט' : 'ניווט בוויז', 'btn')}${btn('sendpl', 'שליחה', 'sec', x.id)}</div>`;
+  const placeBar = x => `<div class="bar" style="margin:8px 0">${go(x, oldApk ? 'ניווט' : 'ניווט בוויז', 'btn')}${btn('sendpl', 'שליחה בוואטסאפ', 'sec', x.id)}</div>`;
   function mPlaces() {
     const L = places();
     if (S.noPl) return `<div class="note">${ses.role === 'mgr' ? 'כדי לפתוח את המיקומים, את רשימות המטלות ואת ההכנסות וההוצאות צריך לעדכן פעם אחת את הכללים ב־Firebase. שאר האפליקציה עובדת כרגיל.' : 'מאגר המיקומים עוד לא נפתח. המנהל צריך להפעיל אותו.'}</div>`;
     const card = x => { const P = Object.keys(x.projs || {}).filter(p => D.projs[p]).map(pName);
       return `<div class="card tk pl" data-find="${esc([x.name, x.note, x.addr, ...P].join(' ').toLowerCase())}"><h3>${esc(x.name)}</h3>${x.note ? `<p style="margin:2px 0">${esc(x.note)}</p>` : ''}${x.addr && x.addr !== x.note ? `<p class="mut" style="margin:2px 0">${esc(x.addr)}</p>` : ''}${P.length ? `<p style="margin:4px 0">${P.map(n => tag('brk', esc(n))).join(' ')}</p>` : ''}
-        <div class="bar" style="margin:12px 0 0">${go(x, oldApk ? 'ניווט' : 'ניווט בוויז', 'btn')}${btn('sendpl', 'שליחה', 'sec', x.id)}${mayEdit(x) ? btn('pledit', 'עריכה', 'sec', x.id) + btn('pldel', 'מחיקה', 'sec dan', x.id) : ''}</div>${x.byName ? `<p class="mut" style="margin:8px 0 0">הוסיף: ${esc(x.byName)}</p>` : ''}</div>`; };
-    return `<div class="bar">${btn('addpl', 'הוספת מיקום')}</div>${oldApk ? '<div class="note">כדי שהניווט ייפתח ישר בוויז, מתקינים פעם אחת את הגרסה החדשה מהקישור של האפליקציה. עד אז הוא נפתח במפות גוגל.</div>' : ''}${L.length > 4 ? `<label>חיפוש<input name="q" type="search" value="${esc(S.q || '')}" autocomplete="off" placeholder="שם, כתובת או פרויקט"></label>` : ''}
+        <div class="bar" style="margin:12px 0 0">${go(x, oldApk ? 'ניווט' : 'ניווט בוויז', 'btn')}${btn('sendpl', 'שליחה בוואטסאפ', 'sec', x.id)}${mayEdit(x) ? btn('pledit', 'עריכה', 'sec', x.id) + btn('pldel', 'מחיקה', 'sec dan', x.id) : ''}</div>${x.byName ? `<p class="mut" style="margin:8px 0 0">הוסיף: ${esc(x.byName)}</p>` : ''}</div>`; };
+    return `<div class="bar">${btn('addpl', 'הוספת מיקום')}${L.length > 1 ? btn('sendmany', 'שליחת כמה מיקומים', 'sec') : ''}</div>${oldApk ? '<div class="note">כדי שהניווט ייפתח ישר בוויז, מתקינים פעם אחת את הגרסה החדשה מהקישור של האפליקציה. עד אז הוא נפתח במפות גוגל.</div>' : ''}${L.length > 4 ? `<label>חיפוש<input name="q" type="search" value="${esc(S.q || '')}" autocomplete="off" placeholder="שם, כתובת או פרויקט"></label>` : ''}
       <div class="pls">${L.map(card).join('') || '<div class="card mut">עוד אין מיקומים. מוסיפים מקום פעם אחת, ומאז כולם יכולים לנווט אליו ולשלוח אותו, למשל לנהג משאית.</div>'}</div><p class="mut" id="nopl" hidden>לא נמצא מיקום כזה.</p>`;
   }
   function filterPl() { const i = root.querySelector('[name=q]'); if (!i) return; S.q = i.value; const w = S.q.trim().toLowerCase().split(/\s+/); let n = 0; root.querySelectorAll('.pl').forEach(e => { const y = w.every(k => e.dataset.find.includes(k)); e.hidden = !y; if (y) n++; }); root.querySelector('#nopl').hidden = n > 0; }
@@ -465,6 +469,7 @@ window.App = function (root, N, C) {
   const mnyForm = (q, id, x) => `<form data-f="mny" data-v="${q}|${id}|${x.k}"><h1 style="margin-bottom:12px">${x.k === 'in' ? 'הכנסה' : 'הוצאה'}: ${esc(pName(q))}</h1><label>סכום בשקלים<input name="sum" type="number" inputmode="decimal" min="0.01" step="any" value="${x.sum || ''}" required></label><label>על מה<input name="note" maxlength="80" value="${esc(x.note || '')}" placeholder="${x.k === 'in' ? 'למשל: מקדמה מהלקוח' : 'למשל: ברזל'}"></label><label>תאריך<input name="d" type="date" value="${x.d || (S.month === ym(now()) ? ymd(now()) : S.month + '-01')}" required></label>${sbm('שמירה')}${id ? btn('delmny', 'מחיקה', 'link dan full', q + '|' + id) : ''}</form>`;
   const DL = {
     place: v => placeForm(v, ''), placek: k => placeForm('', k),
+    sendmany: () => `<form data-f="sendmany"><h1 style="margin-bottom:12px">איזה מיקומים לשלוח?</h1><div class="cks">${places().map(x => `<label><input type="checkbox" name="pl" value="${x.id}"> <span>${esc(x.name)}${x.note ? ` <small>${esc(x.note)}</small>` : ''}</span></label>`).join('')}</div>${sbm('שליחה בוואטסאפ')}${btn('sendother', 'שליחה באפליקציה אחרת', 'link full')}</form>`,
     pldel: id => `<h1>למחוק את ${esc((D.places[id] || {}).name)}?</h1><p>המיקום יימחק מהמאגר אצל כולם.</p><div class="err" role="alert"></div><div class="act">${btn('pldelok', 'מחיקה', 'btn', id)}${cancel}</div>`,
     link: k => { const l = linkOf(k), x = l.x; return `<form data-f="link" data-v="${esc(k)}"><h1 style="margin-bottom:12px">המיקום של ${esc(l.full)}</h1>${x ? `<p><b>${esc(x.name)}</b>${x.note ? '<br>' + esc(x.note) : ''}${k[0] === 't' && !l.own ? '<br><span class="mut">לפי הפרויקט</span>' : ''}</p>${placeBar(x)}` : ''}
       ${places().length ? `<label>${x ? 'להחליף ל' : 'לבחור מהמאגר'}<select name="loc"><option value="">${k[0] === 't' ? 'לפי הפרויקט, או ללא' : 'ללא מיקום'}</option>${plOpts(x && (k[0] === 'p' || l.own) ? x.id : '')}</select></label>` : ''}${btn('placek', 'הוספת מיקום חדש', 'sec full', k)}${places().length ? sbm('שמירה') : `<div class="act">${cancel}</div>`}</form>`; },
@@ -617,7 +622,8 @@ window.App = function (root, N, C) {
       const o = D.checks[id] = { ...D.checks[id] }; if (s) o[k] = { s, by: ses.uid }; else delete o[k]; paint(); return mw(P); },
     addpl: () => open('place', ''), pledit: v => open('place', v), pldel: v => open('pldel', v), link: v => open('link', v), placek: v => open('placek', v),
     pldelok: v => mw({ [`places/${v}`]: null, ...(ses.role === 'mgr' ? Object.fromEntries(taskList().filter(t => t.loc === v).map(t => [`tasks/${t.id}/loc`, null])) : {}) }, 'המיקום נמחק'),
-    sendpl: v => { const x = D.places[v]; if (x) N.share(`${x.name}${x.note ? '\n' + x.note : ''}${x.addr && x.addr !== x.note ? '\n' + x.addr : ''}\n\nניווט בוויז:\n${waze(x)}\n\nמפות גוגל:\n${gmap(x)}`); },
+    sendpl: v => { const x = D.places[v]; if (x) wa(plText(x)); }, sendmany: () => open('sendmany'),
+    sendother: () => { const L = pickedPl(); if (L.length) { N.share(L.map(plText).join('\n\n')); close(); } },
     geo: async () => { const g = root.querySelector('[data-geo]'), f = root.querySelector('[data-f=place]'); g.textContent = 'מאתר מיקום…';
       try { const l = await (window.__geo || realGeo)(0); if (!root.contains(f)) return; f.where.value = l.lat.toFixed(6) + ', ' + l.lng.toFixed(6); g.textContent = l.acc > 60 ? `נמצא, אבל בדיוק של ${l.acc} מטר בלבד. כדאי לצאת לשטח פתוח ולנסות שוב.` : 'המיקום נקלט. לוחצים ״שמירה״.'; } catch (e) { g.textContent = 'לא הצלחנו לאתר. צריך לאשר גישה למיקום בטלפון, או לכתוב כתובת.'; } },
     newreq: () => open('newreq'), reqdel: v => open('reqdel', v), give: v => open('give', v), reqno: v => open('reqno', v),
@@ -656,6 +662,7 @@ window.App = function (root, N, C) {
   function readSet() { const f = root.querySelector('[data-f=sett]'); Object.assign(S.form, { morning: f.morning.value, evening: f.evening.value, deduct: f.deduct.value === '1', needLoc: f.loc.value === '1' }); }
   const fe = t => { S.busy = false; S.err = t; paint(); };
   const F = {
+    sendmany: () => { const L = pickedPl(); if (L.length) { wa(L.map(plText).join('\n\n')); close(); } },
     mny: f => { const [q, id, k] = f.dataset.v.split('|'), sum = +f.sum.value; if (!(sum > 0)) return; const v = { k, sum, d: f.d.value }; if (f.note.value.trim()) v.note = f.note.value.trim(); return mw({ [`money/proj/${q}/items/${id || uidKey()}`]: v }, 'נשמר'); },
     bill: f => mw({ [`money/proj/${f.dataset.v}/bill`]: +f.sum.value || null }, 'נשמר'),
     rates: f => { const P = {}; f.querySelectorAll('[name=rate]').forEach(i => { if ((+i.value || 0) !== rate(i.dataset.u)) P[`money/emp/${i.dataset.u}`] = +i.value || null; }); return Object.keys(P).length ? mw(P, 'נשמר') : close(); },
